@@ -24,6 +24,11 @@ jwt:
   secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentPleaseChangeInProduction}
   expiration: 86400000
 
+jira:
+  base-url: ${JIRA_BASE_URL:https://jira.example.com}
+  username: ${JIRA_USERNAME}
+  password: ${JIRA_PASSWORD}
+
 logging:
   level:
     root: INFO
