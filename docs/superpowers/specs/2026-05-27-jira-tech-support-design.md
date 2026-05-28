@@ -156,7 +156,9 @@ tuniu-jira/
 │   │   │   ├── FlowMatchingService.java # 流程匹配服务
 │   │   │   ├── FlowToTaskGraphConverter.java # 流程转换服务
 │   │   │   ├── InputParamResolver.java # 参数解析服务
-│   │   │   └── TechSupportProcessService.java # 技术支持主流程服务
+│   │   │   ├── TechSupportProcessService.java # 技术支持主流程服务
+│   │   │   ├── JiraCaseStorageService.java # Jira案例入库服务
+│   │   │   └── SimilarCaseRecommendService.java # 相似案例推荐服务
 │   │   │
 │   │   ├── repository/              # 数据访问层
 │   │   │   ├── UserRepository.java
@@ -194,8 +196,9 @@ tuniu-jira/
 │   │   │   ├── OperationFlowDto.java
 │   │   │   ├── StepDefinition.java
 │   │   │   ├── ParamDefinition.java
-│   │   │   └── DataSourceDefinition.java
-│   │   │   └── ExecutionContext.java
+│   │   │   ├── DataSourceDefinition.java
+│   │   │   ├── ExecutionContext.java
+│   │   │   └── SimilarCaseResult.java  # 相似案例结果DTO
 │   │   │
 │   │   ├── tools/                   # 工具定义
 │   │   │   ├── LocalCodeTools.java   # 本地代码库工具
@@ -302,18 +305,21 @@ public class Intent {
 ```
 1. 获取Jira单内容（通过Jira REST API）
 2. 提取关键信息（问题描述、错误日志、附件、订单号等）
-3. 从用户输入/Jira内容中识别操作名称（如"退票"、"改签"）
-4. 流程匹配（FlowMatchingService）：
+3. 【新增】检索相似历史案例（向量相似度匹配）
+4. 【新增】展示相似案例供参考（显示Jira号、问题类型、解决方案摘要）
+5. 从用户输入/Jira内容中识别操作名称（如"退票"、"改签"）
+6. 流程匹配（FlowMatchingService）：
    - 精确匹配：operation_name直接匹配
    - 向量匹配：相似度检索
    - 关键字匹配：keywords字段匹配
-5. 构建执行上下文（从Jira附件提取参数）
-6. 转换为TaskGraph（FlowToTaskGraphConverter）
-7. 展示方案界面（每步骤带选框）
-8. 人工勾选确认
-9. 自动执行已选步骤（TaskGraphExecutor）
-10. 结果回写Jira（添加评论、更新状态）
-11. 自动打标签（问题类型、解决方式、难度）
+7. 构建执行上下文（从Jira附件提取参数）
+8. 转换为TaskGraph（FlowToTaskGraphConverter）
+9. 展示方案界面（每步骤带选框）
+10. 人工勾选确认
+11. 自动执行已选步骤（TaskGraphExecutor）
+12. 结果回写Jira（添加评论、更新状态）
+13. 自动打标签（问题类型、解决方式、难度）
+14. 【新增】案例入库（存入向量库jira_cases，供后续相似案例检索）
 ```
 
 ### 4.3 无Jira单号场景处理流程
@@ -1031,6 +1037,256 @@ knowledge:
 - 开发环境：application-dev.yml
 - 生产环境：application-prod.yml
 - 测试环境：application-test.yml
+
+---
+
+## 十二、Jira案例入库与相似案例推荐
+
+### 12.1 Jira案例入库流程
+
+处理完Jira单后，系统自动将案例存入向量库，供后续相似案例检索使用。
+
+**入库时机：** TaskGraph执行完成且状态更新为"已解决"后
+
+**入库内容：**
+```json
+{
+  "jira_id": "PROJ-123",
+  "title": "退票流程订单查询失败",
+  "problem_summary": "调用queryOrder接口返回空数据",
+  "solution_summary": "检查订单号格式，增加校验逻辑",
+  "problem_type": "数据校验",
+  "solution_type": "代码修复",
+  "difficulty": "低",
+  "tools_used": ["queryOrder", "checkRefundCondition"],
+  "execution_time": "15分钟",
+  "tags": ["退票", "订单查询", "数据校验"]
+}
+```
+
+**JiraCaseStorageService：**
+
+```java
+@Service
+public class JiraCaseStorageService {
+    
+    private final JiraService jiraService;
+    private final MilvusClient milvusClient;
+    private final RagService ragService;
+    private final JiraLabelsRepository labelsRepository;
+    
+    /**
+     * Jira案例入库
+     */
+    public void storeJiraCase(String jiraId, TaskGraph taskGraph, 
+                               GraphExecutionResult result) {
+        // 1. 获取Jira内容
+        JiraContent jira = jiraService.getContent(jiraId);
+        
+        // 2. 生成摘要
+        String problemSummary = generateProblemSummary(jira);
+        String solutionSummary = generateSolutionSummary(taskGraph, result);
+        
+        // 3. 生成向量
+        String combinedText = jira.getTitle() + " " + problemSummary + " " + solutionSummary;
+        List<Float> embedding = ragService.generateEmbedding(combinedText);
+        
+        // 4. 存入Milvus jira_cases集合
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", jiraId);
+        data.put("embedding", embedding);
+        data.put("jira_id", jiraId);
+        data.put("title", jira.getTitle());
+        data.put("problem_summary", problemSummary);
+        data.put("solution_summary", solutionSummary);
+        data.put("tags", extractTags(jiraId));
+        data.put("status", "resolved");
+        
+        milvusClient.insertVector("jira_cases", jiraId, embedding, data);
+        
+        // 5. 更新SimilarCase表（可选：预计算相似案例）
+        updateSimilarCases(jiraId);
+    }
+    
+    /**
+     * 生成问题摘要
+     */
+    private String generateProblemSummary(JiraContent jira) {
+        // 提取问题描述、错误信息的关键内容
+        return jira.getDescription().substring(0, Math.min(200, jira.getDescription().length()));
+    }
+    
+    /**
+     * 生成解决方案摘要
+     */
+    private String generateSolutionSummary(TaskGraph taskGraph, GraphExecutionResult result) {
+        // 概括执行的步骤和结果
+        return "执行了" + taskGraph.getTasks().size() + "个步骤: " + 
+               taskGraph.getTasks().stream()
+                   .map(AgentTask::getName)
+                   .collect(Collectors.joining(", "));
+    }
+    
+    /**
+     * 提取标签
+     */
+    private List<String> extractTags(String jiraId) {
+        List<JiraLabels> labels = labelsRepository.findByJiraId(jiraId);
+        return labels.stream().map(JiraLabels::getLabel).collect(Collectors.toList());
+    }
+}
+```
+
+### 12.2 相似案例推荐服务
+
+用户提交新Jira单时，系统自动检索相似历史案例并推荐。
+
+**SimilarCaseRecommendService：**
+
+```java
+@Service
+public class SimilarCaseRecommendService {
+    
+    private final MilvusClient milvusClient;
+    private final RagService ragService;
+    private final JiraService jiraService;
+    private final SimilarCaseRepository similarCaseRepository;
+    
+    /**
+     * 查找相似案例（新Jira单场景）
+     */
+    public List<SimilarCaseResult> findSimilarCases(String jiraId) {
+        // 1. 获取新Jira内容
+        JiraContent jira = jiraService.getContent(jiraId);
+        
+        // 2. 生成查询向量
+        String queryText = jira.getTitle() + " " + jira.getDescription();
+        List<Float> queryVector = ragService.generateEmbedding(queryText);
+        
+        // 3. 在jira_cases集合中检索
+        List<Map<String, Object>> results = milvusClient.searchSimilar(
+            "jira_cases", queryVector, 5);
+        
+        // 4. 过滤掉当前Jira（避免自己匹配自己）
+        List<SimilarCaseResult> similarCases = results.stream()
+            .filter(r -> !r.get("jira_id").toString().equals(jiraId))
+            .map(this::mapToSimilarCaseResult)
+            .filter(r -> r.getSimilarityScore() >= 0.7)  // 相似度阈值
+            .collect(Collectors.toList());
+        
+        return similarCases;
+    }
+    
+    /**
+     * 根据关键词查找相似案例
+     */
+    public List<SimilarCaseResult> findByKeywords(List<String> keywords) {
+        String query = keywords.stream().collect(Collectors.joining(" "));
+        List<Float> queryVector = ragService.generateEmbedding(query);
+        
+        List<Map<String, Object>> results = milvusClient.searchSimilar(
+            "jira_cases", queryVector, 5);
+        
+        return results.stream()
+            .map(this::mapToSimilarCaseResult)
+            .collect(Collectors.toList());
+    }
+    
+    /**
+     * 映射为SimilarCaseResult
+     */
+    private SimilarCaseResult mapToSimilarCaseResult(Map<String, Object> result) {
+        SimilarCaseResult similar = new SimilarCaseResult();
+        similar.setJiraId(result.get("jira_id").toString());
+        similar.setTitle(result.containsKey("title") ? result.get("title").toString() : "");
+        similar.setProblemSummary(result.containsKey("problem_summary") ? 
+            result.get("problem_summary").toString() : "");
+        similar.setSolutionSummary(result.containsKey("solution_summary") ? 
+            result.get("solution_summary").toString() : "");
+        similar.setSimilarityScore(0.85f);  // 从Milvus结果中提取
+        
+        // 提取标签
+        if (result.containsKey("tags")) {
+            similar.setTags(parseTags(result.get("tags").toString()));
+        }
+        
+        return similar;
+    }
+}
+```
+
+### 12.3 相似案例DTO
+
+```java
+@Data
+public class SimilarCaseResult {
+    
+    private String jiraId;              // 相似案例的Jira号
+    private String title;               // 案例标题
+    private String problemSummary;      // 问题摘要
+    private String solutionSummary;     // 解决方案摘要
+    private float similarityScore;      // 相似度分数
+    private List<String> tags;          // 标签列表
+    private String problemType;         // 问题类型
+    private String solutionType;        // 解决方式
+    private String matchedKeywords;     // 匹配的关键字
+}
+```
+
+### 12.4 相似案例推荐界面展示
+
+在用户提交Jira单后，界面展示相似历史案例：
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  相似历史案例推荐（相似度 > 70%）                              │
+├─────────────────────────────────────────────────────────────┤
+│  1. PROJ-100 退票订单查询失败  相似度: 85%                    │
+│     问题: queryOrder返回空数据                                │
+│     解决: 增加订单号校验逻辑                                   │
+│     标签: [退票, 数据校验]                                    │
+│     [查看详情]                                                │
+│                                                              │
+│  2. PROJ-89 改签流程超时  相似度: 78%                         │
+│     问题: 调用外部接口超时                                    │
+│     解决: 增加超时重试机制                                    │
+│     标签: [改签, 超时处理]                                    │
+│     [查看详情]                                                │
+│                                                              │
+│  [忽略推荐，继续处理当前Jira]                                  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 12.5 相似案例与流程匹配结合
+
+当找到相似案例时，可以：
+1. **直接复用方案**：如果相似度极高(>90%)，直接推荐相似案例的TaskGraph
+2. **参考方案**：展示相似案例的解决步骤供参考
+3. **辅助流程匹配**：相似案例的operation_name可用于流程匹配
+
+```java
+// TechSupportProcessService中的结合逻辑
+public void process(ChatRequest request, SSEEmitter emitter) {
+    // ...
+    
+    // 检索相似案例
+    List<SimilarCaseResult> similarCases = similarCaseRecommendService
+        .findSimilarCases(intent.getJiraId());
+    
+    // 如果有高相似度案例，推荐复用
+    if (!similarCases.isEmpty() && similarCases.get(0).getSimilarityScore() > 0.9) {
+        // 发送相似案例推荐
+        sendSimilarCaseRecommendation(similarCases, emitter);
+        
+        // 可直接复用相似案例的流程
+        OperationFlow flow = flowMatchingService.matchByOperationName(
+            similarCases.get(0).getOperationName()
+        );
+    }
+    
+    // ...
+}
+```
 
 ---
 
