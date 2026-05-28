@@ -34,7 +34,7 @@ metadata:
 | 关系数据库 | MySQL | 8.0+ | 业务数据存储 |
 | 认证 | Spring Security + JWT | - | 用户认证 |
 | 流式通信 | SSE (Server-Sent Events) | - | 流式对话 |
-| 代码仓库 | Bitbucket REST API | - | 代码分析 |
+| 代码仓库 | 本地代码库索引 | - | 代码分析 |
 
 ---
 
@@ -87,7 +87,7 @@ metadata:
                                                  ┌──────────────────┐
                                                  │  现有业务系统API  │
                                                  │ (订单/用户/工单) │
-                                                 │  Bitbucket API   │
+                                                 │  本地代码库索引   │
                                                  │  Jira REST API   │
                                                  └──────────────────┘
 ```
@@ -132,7 +132,7 @@ tuniu-jira/
 │   │   │   ├── MilvusConfig.java    # 向量数据库配置
 │   │   │   ├── SecurityConfig.java   # Spring Security配置
 │   │   │   ├── CorsConfig.java       # 跨域配置
-│   │   │   └── BitbucketConfig.java  # Bitbucket配置
+│   │   │   └── LocalCodeConfig.java  # 本地代码库配置
 │   │   │
 │   │   ├── controller/              # 控制器层
 │   │   │   ├── ChatController.java   # 对话接口（流式）
@@ -147,7 +147,7 @@ tuniu-jira/
 │   │   │   ├── RagService.java       # RAG检索增强
 │   │   │   ├── UserService.java      # 用户服务
 │   │   │   ├── JiraService.java      # Jira集成服务
-│   │   │   ├── BitbucketService.java # Bitbucket集成服务
+│   │   │   ├── LocalCodeService.java # 本地代码库服务
 │   │   │   ├── IntentAnalyzer.java   # 意图识别服务
 │   │   │   ├── TaskGraphExecutor.java # 任务图执行引擎
 │   │   │   ├── TaskPlannerService.java # 任务规划服务
@@ -198,7 +198,7 @@ tuniu-jira/
 │   │   │   └── ExecutionContext.java
 │   │   │
 │   │   ├── tools/                   # 工具定义
-│   │   │   ├── BitbucketTools.java   # Bitbucket代码仓库工具
+│   │   │   ├── LocalCodeTools.java   # 本地代码库工具
 │   │   │   ├── JiraTools.java        # Jira操作工具
 │   │   │   ├── LogQueryTools.java    # 日志查询工具
 │   │   │   ├── DatabaseTools.java    # 数据库操作工具
@@ -208,7 +208,7 @@ tuniu-jira/
 │   │   │   └── ToolScanner.java      # 工具扫描注册器
 │   │   │
 │   │   ├── client/                  # 外部客户端
-│   │   │   ├── BitbucketClient.java  # Bitbucket API客户端
+│   │   │   ├── LocalCodeClient.java  # 本地代码库客户端
 │   │   │   ├── JiraClient.java       # Jira API客户端
 │   │   │   └── MilvusClient.java     # Milvus客户端
 │   │   │
@@ -221,7 +221,7 @@ tuniu-jira/
 │   │   │   ├── GlobalExceptionHandler.java
 │   │   │   ├── BusinessException.java
 │   │   │   ├── JiraAccessException.java
-│   │   │   ├── BitbucketAccessException.java
+│   │   │   ├── LocalCodeAccessException.java # 本地代码库访问异常
 │   │   │   ├── ToolExecutionException.java
 │   │   │   ├── TaskGraphException.java
 │   │   │   ├── MilvusException.java
@@ -274,26 +274,26 @@ tuniu-jira/
 
 ### 4.1 意图识别模块
 
-**功能：** 分析用户消息，提取Jira单号、代码仓库地址、关键字等关键信息。
+**功能：** 分析用户消息，提取Jira单号、代码类名/方法名、关键字等关键信息。
 
 **识别内容：**
 - Jira单号：正则匹配 `([A-Z]+-\\d+)`
-- Bitbucket仓库地址：正则匹配 `https?://[^/]+/projects/([^/]+)/repos/([^/]+)`
-- 代码相关关键字：类名、方法名
-- 问题关键字：数据库、服务、API等
+- 类名：正则匹配类名模式（大驼峰命名）
+- 方法名：正则匹配 `([A-Za-z][A-Za-z0-9]*)\\.([A-Za-z][A-Za-z0-9]*)\\(\\)` 如 `UserService.checkUser()`
+- 问题关键字：数据库、服务、API、空指针、超时等
+- 操作名称：退票、改签、退款等
 
 **输出结构：**
 ```java
 public class Intent {
     private boolean hasJiraId;
     private String jiraId;
-    private boolean hasCodeRepo;
-    private CodeRepoInfo codeRepo;
-    private boolean needCodeAnalysis;
-    private String className;
-    private String methodName;
+    private boolean hasCodeReference;    // 是否有代码引用
+    private String className;            // 类名（如UserService）
+    private String methodName;           // 方法名（如checkUser）
     private List<String> keywords;
-    private String problemType;
+    private String problemType;          // 问题类型（空指针、超时等）
+    private String operationName;        // 操作名称（退票、改签等）
 }
 ```
 
@@ -381,23 +381,130 @@ public class Intent {
 - 关键字精确匹配：keywords字段匹配
 - 混合检索 + 综合排序
 
-### 4.6 代码仓库分析模块
+### 4.6 本地代码库分析模块
 
-**访问方式：** Bitbucket REST API
+**设计思路：** 维护一个本地代码库索引，用户输入类名、方法名或代码关键词时，从本地代码库查找并读取相关代码文件进行分析。
 
-**工具定义：**
-- `getRepoInfo` - 获取仓库基本信息
-- `readRepoFile` - 读取指定文件内容
-- `searchRepoCode` - 搜索代码关键字
-- `listRepoDirectory` - 列出目录结构
-- `getFileHistory` - 获取文件提交历史
-- `getFileAtCommit` - 读取指定版本文件
-- `getFileDiff` - 对比文件差异
+**核心功能：**
 
-**分析流程：**
+#### LocalCodeConfig - 本地代码库配置
+
+```yaml
+local-code:
+  base-path: /path/to/code/repository  # 本地代码库根路径
+  index-file: code-index.json           # 代码索引文件
+  file-extensions: [java, xml, yml, properties]  # 支持的文件类型
+  auto-refresh: true                    # 自动刷新索引
+  refresh-interval: 3600                # 刷新间隔(秒)
 ```
-验证仓库连接 → 搜索目标文件 → 读取文件内容 → 定位问题代码 → 
-分析逻辑 → 结合错误日志 → 找出根因 → 生成修复建议
+
+#### CodeFileIndex - 代码文件索引
+
+存储在MySQL表中，维护代码文件列表：
+
+```sql
+CREATE TABLE code_file_index (
+    id VARCHAR(64) PRIMARY KEY,
+    file_path VARCHAR(500) NOT NULL,      -- 文件相对路径
+    file_name VARCHAR(200) NOT NULL,      -- 文件名
+    file_type VARCHAR(50),                 -- 文件类型(java/xml/yml)
+    package_name VARCHAR(200),             -- Java包名
+    class_name VARCHAR(200),               -- 类名
+    method_list JSON,                      -- 方法列表
+    size BIGINT,                           -- 文件大小
+    last_modified TIMESTAMP,               -- 最后修改时间
+    status ENUM('ACTIVE', 'DELETED') DEFAULT 'ACTIVE',
+    INDEX idx_class_name (class_name),
+    INDEX idx_file_path (file_path)
+);
+```
+
+#### LocalCodeClient - 本地代码库客户端
+
+```java
+@Component
+public class LocalCodeClient {
+    
+    // 搜索文件（按类名、文件名）
+    public List<CodeFileInfo> searchFiles(String keyword);
+    
+    // 读取文件内容
+    public String readFileContent(String filePath);
+    
+    // 搜索代码内容（grep式搜索）
+    public List<CodeSearchResult> grepCode(String keyword);
+    
+    // 刷新索引
+    public void refreshIndex();
+    
+    // 分析方法
+    public MethodAnalysis analyzeMethod(String className, String methodName);
+}
+```
+
+#### LocalCodeService - 本地代码库服务
+
+```java
+@Service
+public class LocalCodeService {
+    
+    // 查找类文件
+    public CodeFileInfo findClassFile(String className);
+    
+    // 查找包含某方法的文件
+    public List<CodeSearchResult> findMethodUsage(String methodName);
+    
+    // 读取并分析代码
+    public CodeAnalysisResult analyzeCode(String filePath, String focusPoint);
+    
+    // 搜索关键词在代码中的出现
+    public List<CodeSearchResult> searchKeyword(String keyword);
+    
+    // 定位问题代码（结合错误信息）
+    public ProblemLocation locateProblem(String className, String errorHint);
+}
+```
+
+#### LocalCodeTools - 工具定义
+
+```java
+@Component
+public class LocalCodeTools {
+    
+    @Tool(name = "findCodeFile", description = "查找代码文件", paramNames = {"className"})
+    public CodeFileInfo findCodeFile(String className);
+    
+    @Tool(name = "readCodeFile", description = "读取代码文件内容", paramNames = {"filePath"})
+    public String readCodeFile(String filePath);
+    
+    @Tool(name = "searchCodeKeyword", description = "搜索代码关键词", paramNames = {"keyword"})
+    public List<CodeSearchResult> searchCodeKeyword(String keyword);
+    
+    @Tool(name = "analyzeMethod", description = "分析方法代码", paramNames = {"className", "methodName"})
+    public MethodAnalysis analyzeMethod(String className, String methodName);
+    
+    @Tool(name = "locateError", description = "定位错误代码位置", paramNames = {"className", "errorHint"})
+    public ProblemLocation locateError(String className, String errorHint);
+}
+```
+
+**代码索引维护流程：**
+```
+启动时加载索引 → 配置文件指定路径 → 扫描代码文件 → 
+提取类名/方法名 → 存入MySQL索引 → 定时刷新（可选）
+```
+
+**用户使用场景：**
+```
+用户输入: "UserService.checkUser()方法有问题，报空指针异常"
+
+1. 意图识别 → 提取类名UserService、方法名checkUser、错误空指针
+2. 查找代码文件 → findCodeFile("UserService") → 返回文件路径
+3. 读取代码 → readCodeFile(filePath) → 返回源码内容
+4. 分析方法 → analyzeMethod("UserService", "checkUser") → 定位方法位置
+5. 定位错误 → locateError("UserService", "空指针") → 分析可能的问题行
+6. 结合知识库 → 查找类似问题的解决方案
+7. 生成TaskGraph → 提供修复建议
 ```
 
 ### 4.7 流程匹配与任务生成模块
@@ -752,6 +859,26 @@ CREATE TABLE operation_flow (
     INDEX idx_operation_name (operation_name),
     INDEX idx_document (document_id)
 );
+
+-- 代码文件索引表
+CREATE TABLE code_file_index (
+    id VARCHAR(64) PRIMARY KEY,
+    file_path VARCHAR(500) NOT NULL COMMENT '文件相对路径',
+    file_name VARCHAR(200) NOT NULL COMMENT '文件名',
+    file_type VARCHAR(50) COMMENT '文件类型(java/xml/yml/properties)',
+    package_name VARCHAR(200) COMMENT 'Java包名',
+    class_name VARCHAR(200) COMMENT '类名',
+    method_list JSON COMMENT '方法列表',
+    content_hash VARCHAR(64) COMMENT '内容哈希',
+    size BIGINT COMMENT '文件大小',
+    last_modified TIMESTAMP COMMENT '最后修改时间',
+    status ENUM('ACTIVE', 'DELETED') DEFAULT 'ACTIVE',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_class_name (class_name),
+    INDEX idx_file_path (file_path),
+    INDEX idx_package (package_name)
+);
 ```
 
 ### 5.2 Milvus向量库设计
@@ -833,10 +960,12 @@ jira:
   username: ${JIRA_USERNAME}
   password: ${JIRA_PASSWORD}
 
-bitbucket:
-  base-url: https://bbt2.tuniu.org
-  username: ${BITBUCKET_USERNAME}
-  password: ${BITBUCKET_PASSWORD}
+local-code:
+  base-path: ${LOCAL_CODE_PATH:/path/to/code}
+  index-file: code-index.json
+  file-extensions: [java, xml, yml, properties, json]
+  auto-refresh: true
+  refresh-interval: 3600
 
 task-graph:
   executor:
@@ -861,7 +990,7 @@ knowledge:
 ### 8.1 异常分类
 - BusinessException - 业务异常
 - JiraAccessException - Jira访问异常
-- BitbucketAccessException - 代码仓库访问异常
+- LocalCodeAccessException - 本地代码库访问异常
 - ToolExecutionException - 工具执行异常
 - TaskGraphException - 任务图执行异常
 - MilvusException - 向量库异常
@@ -909,7 +1038,7 @@ knowledge:
 
 - [[task-graph-execution]] - 任务图执行详细设计
 - [[knowledge-management]] - 知识库管理详细设计
-- [[code-repo-analysis]] - 代码仓库分析详细设计
+- [[local-code-analysis]] - 本地代码库分析详细设计
 - [[flow-matching]] - 流程匹配与任务生成详细设计
 
 ---

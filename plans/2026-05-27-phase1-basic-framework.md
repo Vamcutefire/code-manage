@@ -18,7 +18,7 @@ tuniu-jira/
 ├── src/main/java/org/example/
 │   ├── Application.java                 # 启动类
 │   └── smartcustomer/
-│       ├── entity/                      # 实体类（10个）
+│       ├── entity/                      # 实体类（11个）
 │       │   ├── User.java
 │       │   ├── Conversation.java
 │       │   ├── Message.java
@@ -28,8 +28,9 @@ tuniu-jira/
 │       │   ├── ExecutionHistory.java
 │       │   ├── JiraLabels.java
 │       │   ├── SimilarCase.java
-│       │   └── OperationFlow.java       # 流程定义实体
-│       └── repository/                  # Repository接口（10个）
+│       │   ├── OperationFlow.java       # 流程定义实体
+│       │   └── CodeFileIndex.java       # 代码文件索引实体
+│       └── repository/                  # Repository接口（11个）
 │           ├── UserRepository.java
 │           ├── ConversationRepository.java
 │           ├── MessageRepository.java
@@ -39,7 +40,8 @@ tuniu-jira/
 │           ├── ExecutionHistoryRepository.java
 │           ├── JiraLabelsRepository.java
 │           ├── SimilarCaseRepository.java
-│           └── OperationFlowRepository.java  # 流程定义Repository
+│           ├── OperationFlowRepository.java  # 流程定义Repository
+│           └── CodeFileIndexRepository.java  # 代码文件索引Repository
 ├── src/main/resources/
 │   ├── application.yml                  # 主配置
 │   ├── application-dev.yml              # 开发配置
@@ -1243,7 +1245,130 @@ git commit -m "feat: add OperationFlow entity and repository for flow matching"
 
 ---
 
-## Task 14: 创建测试目录和基础测试
+## Task 14: 创建CodeFileIndex实体和Repository
+
+**Files:**
+- Create: `src/main/java/org/example/smartcustomer/entity/CodeFileIndex.java`
+- Create: `src/main/java/org/example/smartcustomer/repository/CodeFileIndexRepository.java`
+
+- [ ] **Step 1: 创建CodeFileIndex.java**
+
+```java
+package org.example.smartcustomer.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "code_file_index", indexes = {
+    @Index(name = "idx_class_name", columnList = "class_name"),
+    @Index(name = "idx_file_path", columnList = "file_path"),
+    @Index(name = "idx_package", columnList = "package_name")
+})
+public class CodeFileIndex {
+    
+    @Id
+    @Column(length = 64)
+    private String id;
+    
+    @Column(name = "file_path", length = 500, nullable = false)
+    private String filePath;
+    
+    @Column(name = "file_name", length = 200, nullable = false)
+    private String fileName;
+    
+    @Column(name = "file_type", length = 50)
+    private String fileType;
+    
+    @Column(name = "package_name", length = 200)
+    private String packageName;
+    
+    @Column(name = "class_name", length = 200)
+    private String className;
+    
+    @Column(name = "method_list", columnDefinition = "JSON")
+    private String methodList;
+    
+    @Column(name = "content_hash", length = 64)
+    private String contentHash;
+    
+    @Column
+    private Long size;
+    
+    @Column(name = "last_modified")
+    private LocalDateTime lastModified;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private IndexStatus status = IndexStatus.ACTIVE;
+    
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
+    
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+    
+    public enum IndexStatus {
+        ACTIVE, DELETED
+    }
+}
+```
+
+- [ ] **Step 2: 创建CodeFileIndexRepository.java**
+
+```java
+package org.example.smartcustomer.repository;
+
+import org.example.smartcustomer.entity.CodeFileIndex;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface CodeFileIndexRepository extends JpaRepository<CodeFileIndex, String> {
+    
+    Optional<CodeFileIndex> findByClassName(String className);
+    
+    List<CodeFileIndex> findByFileNameContaining(String fileName);
+    
+    List<CodeFileIndex> findByPackageName(String packageName);
+    
+    List<CodeFileIndex> findByFileType(String fileType);
+    
+    List<CodeFileIndex> findByStatus(CodeFileIndex.IndexStatus status);
+    
+    @Query("SELECT c FROM CodeFileIndex c WHERE c.className LIKE %:keyword% OR c.fileName LIKE %:keyword%")
+    List<CodeFileIndex> searchByKeyword(String keyword);
+    
+    @Query("SELECT c FROM CodeFileIndex c WHERE c.methodList LIKE %:methodName%")
+    List<CodeFileIndex> searchByMethodName(String methodName);
+}
+```
+
+- [ ] **Step 3: 提交变更**
+
+```bash
+git add src/main/java/org/example/smartcustomer/entity/CodeFileIndex.java src/main/java/org/example/smartcustomer/repository/CodeFileIndexRepository.java
+git commit -m "feat: add CodeFileIndex entity and repository for local code indexing"
+```
+
+---
+
+## Task 15: 创建测试目录和基础测试
 
 **Files:**
 - Create: `src/test/java/org/example/smartcustomer/entity/UserTest.java`
@@ -1305,7 +1430,7 @@ git commit -m "test: add User entity test"
 
 ---
 
-## Task 15: 验证完整框架可启动
+## Task 16: 验证完整框架可启动
 
 **Files:**
 - None
@@ -1350,8 +1475,8 @@ git push origin main
 ## 验收标准
 
 1. Maven依赖正确解析
-2. 所有10个实体类创建完成（包含OperationFlow）
-3. 所有10个Repository接口创建完成（包含OperationFlowRepository）
+2. 所有11个实体类创建完成（包含OperationFlow、CodeFileIndex）
+3. 所有11个Repository接口创建完成（包含OperationFlowRepository、CodeFileIndexRepository）
 4. 配置文件完整（主配置、开发配置、生产配置）
 5. Spring Boot应用可启动
 6. 数据库表自动创建（使用Hibernate ddl-auto=update）

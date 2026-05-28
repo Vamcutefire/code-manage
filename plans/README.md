@@ -16,8 +16,8 @@
 | Phase 2 | [phase2-authentication.md](2026-05-27-phase2-authentication.md) | 认证与用户模块（JWT、Security、用户管理API） | 2-3小时 |
 | Phase 3 | [phase3-chat-intent.md](2026-05-27-phase3-chat-intent.md) | 对话与意图识别（流式SSE、意图分析） | 3-4小时 |
 | Phase 4 | [phase4-jira-integration.md](2026-05-27-phase4-jira-integration.md) | Jira集成（REST API、获取内容、添加评论） | 2-3小时 |
-| Phase 5 | [phase5-bitbucket-integration.md](2026-05-27-phase5-bitbucket-integration.md) | Bitbucket代码仓库（读取文件、搜索代码） | 2-3小时 |
-| Phase 6 | [phase6-knowledge-module.md](2026-05-27-phase6-knowledge-module.md) | 知识库模块（Milvus、RAG检索、文档解析） | 3-4小时 |
+| Phase 5 | [phase5-local-code.md](2026-05-27-phase5-local-code.md) | 本地代码库（代码索引、文件读取、方法分析） | 2-3小时 |
+| Phase 6 | [phase6-knowledge-module.md](2026-05-27-phase6-knowledge-module.md) | 知识库模块（Milvus、RAG检索、文档解析、流程匹配） | 3-4小时 |
 | Phase 7 | [phase7-task-graph.md](2026-05-27-phase7-task-graph.md) | 任务图编排（DAG执行、并发、人工确认） | 3-4小时 |
 | Phase 8 | [phase8-frontend.md](2026-05-27-phase8-frontend.md) | 前端界面（聊天界面、方案展示、知识库管理） | 2-3小时 |
 
