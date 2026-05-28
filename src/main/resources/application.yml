@@ -29,6 +29,12 @@ jira:
   username: ${JIRA_USERNAME}
   password: ${JIRA_PASSWORD}
 
+local-code:
+  base-path: ${LOCAL_CODE_PATH:/path/to/code}
+  file-extensions: [java, xml, yml, properties, json]
+  auto-refresh: true
+  refresh-interval: 3600
+
 logging:
   level:
     root: INFO
