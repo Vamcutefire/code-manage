@@ -108,7 +108,7 @@ function main() {
       console.log(`  ✅ ${path.relative(projectDir, file)} (${size} KB)`);
     }
   }
-  console.log('\n下一步: 在 tuniu-jira 中调用 /api/km/import 导入这些文件');
+  console.log('\n下一步: 在 code-graph 中调用 /api/km/import 导入这些文件');
 }
 
 main();

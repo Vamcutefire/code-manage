@@ -123,7 +123,7 @@ metadata:
 ## 三、项目结构
 
 ```
-tuniu-jira/
+code-graph/
 ├── pom.xml                          # Maven配置
 ├── src/main/java/org/example/
 │   ├── smartcustomer/               # 智能客服模块

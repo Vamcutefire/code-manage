@@ -238,7 +238,21 @@
       "Bash(du -sh .gradle build .intellijPlatform .idea)",
       "Bash(cat .gitignore)",
       "Bash(rsync -a --exclude '.gradle' --exclude 'build' --exclude '.intellijPlatform' --exclude '.idea' --exclude '.claude' --exclude '.DS_Store' idea-code-index-exporter/ tuniu-jira/idea-code-index-exporter/)",
-      "Bash(git remote *)"
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(ssh -T -o StrictHostKeyChecking=accept-new git@github.com)",
+      "Bash(ssh-keygen -t ed25519 -C \"Vamcutefire\" -f ~/.ssh/id_ed25519 -N \"\")",
+      "Bash(awk -F/ '{print $1}')",
+      "Bash(mkdir -p tuniu-jira-app)",
+      "Bash(git mv *)",
+      "Bash(mvn -q -o compile)",
+      "Bash(mvn -q compile)",
+      "Bash(echo \"EXIT=$?\")",
+      "Bash(mvn -q test)",
+      "Bash(mvn -q test -Dtest=\"AnalysisTaskDispatcherTest,InteractiveAnalysisServiceTest,QuestionRouterServiceTest,UnknownFactCollectorTest\" -Dsurefire.failIfNoSpecifiedTests=false)",
+      "Bash(sed -i '' 's|https://api.openai.com|https://openai.tuniu.com|g' idea-code-index-exporter/README.md idea-code-index-exporter/tools/generate-intent-dict-llm.js code-graph-app/src/main/resources/application.yml)",
+      "Bash(sed -i '' 's|code.example.org|bbt2.tuniu.org|g' plans/2026-05-27-phase3-chat-intent.md)",
+      "Bash(sed -i '' 's/com\\\\.example\\\\.avd/com.tuniu.avd/g' idea-code-index-exporter/tools/generate-intent-dict.test.js idea-code-index-exporter/tools/generate-intent-dict-llm.js idea-code-index-exporter/docs/superpowers/plans/2026-06-03-value-provenance-impact-plan.md code-graph-app/src/test/java/org/example/smartcustomer/service/AnalysisTaskDispatcherTest.java code-graph-app/src/test/java/org/example/smartcustomer/service/QuestionRouterServiceTest.java code-graph-app/src/test/java/org/example/smartcustomer/service/InteractiveAnalysisServiceTest.java code-graph-app/src/test/java/org/example/smartcustomer/service/analysis/UnknownFactCollectorTest.java code-graph-app/src/main/java/org/example/smartcustomer/service/InteractiveAnalysisService.java code-graph-app/src/main/java/org/example/smartcustomer/service/analysis/routing/EvidenceGroundingService.java docs/superpowers/plans/2026-06-23-analysis-decision-state.md)"
     ]
   }
 }

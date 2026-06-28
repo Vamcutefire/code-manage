@@ -173,7 +173,7 @@ assert.ok(deepConfig.methods.some(method => method.id === 'demo.SystemConfig#isA
 const externalAndAop = analyzeImpact({
   files: [{
     path: 'src/SearchAvhService.java',
-    imports: ['import com.tuniu.idl.aex.avh.service.QueryAvhService;'],
+    imports: ['import com.example.idl.aex.avh.service.QueryAvhService;'],
     classes: [{ id: 'demo.SearchAvhService', methods: [{
       id: 'demo.SearchAvhService#queryAvh(demo.SearchAvhRequest, String)',
       name: 'queryAvh',
@@ -183,7 +183,7 @@ const externalAndAop = analyzeImpact({
       calls: [{
         methodName: 'queryAvh',
         qualifier: 'newQueryAvhService',
-        targetMethod: 'com.tuniu.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.tuniu.idl.aex.avh.model.QueryAvhRequest)',
+        targetMethod: 'com.example.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.example.idl.aex.avh.model.QueryAvhRequest)',
         line: 47
       }]
     }] }]
@@ -191,11 +191,11 @@ const externalAndAop = analyzeImpact({
 }, {
   endpoints: [],
   externalApis: [{
-    id: 'demo.SearchAvhService#queryAvh(demo.SearchAvhRequest, String) -> com.tuniu.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.tuniu.idl.aex.avh.model.QueryAvhRequest) @ 47',
-    target: 'com.tuniu.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.tuniu.idl.aex.avh.model.QueryAvhRequest)',
+    id: 'demo.SearchAvhService#queryAvh(demo.SearchAvhRequest, String) -> com.example.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.example.idl.aex.avh.model.QueryAvhRequest) @ 47',
+    target: 'com.example.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.example.idl.aex.avh.model.QueryAvhRequest)',
     source: 'external-jar-api',
     caller: 'demo.SearchAvhService#queryAvh(demo.SearchAvhRequest, String)',
-    callMethod: 'com.tuniu.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.tuniu.idl.aex.avh.model.QueryAvhRequest)',
+    callMethod: 'com.example.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.example.idl.aex.avh.model.QueryAvhRequest)',
     file: 'src/SearchAvhService.java',
     line: 47,
     confidence: 0.72,
@@ -236,7 +236,7 @@ const knowledgeGraph = buildKnowledgeGraph({
     }] }]
   }, {
     path: 'src/SearchAvhService.java',
-    imports: ['import com.tuniu.idl.aex.avh.service.QueryAvhService;'],
+    imports: ['import com.example.idl.aex.avh.service.QueryAvhService;'],
     classes: [{ id: 'demo.SearchAvhService', qualifiedName: 'demo.SearchAvhService', methods: [{
       id: 'demo.SearchAvhService#queryAvh(demo.SearchAvhRequest, String)',
       name: 'queryAvh',
@@ -246,7 +246,7 @@ const knowledgeGraph = buildKnowledgeGraph({
       calls: [{
         methodName: 'queryAvh',
         qualifier: 'newQueryAvhService',
-        targetMethod: 'com.tuniu.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.tuniu.idl.aex.avh.model.QueryAvhRequest)',
+        targetMethod: 'com.example.idl.aex.avh.service.QueryAvhService.Iface#queryAvh(com.example.idl.aex.avh.model.QueryAvhRequest)',
         line: 47
       }, {
         methodName: 'isAvhDisabled',

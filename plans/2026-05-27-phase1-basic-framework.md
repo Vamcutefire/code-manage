@@ -13,7 +13,7 @@
 ## 文件结构
 
 ```
-tuniu-jira/
+code-graph/
 ├── pom.xml                              # Maven依赖配置
 ├── src/main/java/org/example/
 │   ├── Application.java                 # 启动类
@@ -68,7 +68,7 @@ tuniu-jira/
     <modelVersion>4.0.0</modelVersion>
     
     <groupId>org.example</groupId>
-    <artifactId>tuniu-jira</artifactId>
+    <artifactId>code-graph</artifactId>
     <version>1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
     <name>Jira Tech Support System</name>

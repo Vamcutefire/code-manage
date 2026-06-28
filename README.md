@@ -5,11 +5,13 @@
 ## 仓库结构
 
 ```
-tuniu-jira/
-├── pom.xml                         # Spring Boot 主应用 (Maven)
-├── src/                            # 主应用源码
+code-manage/
 ├── docs/                           # 设计文档与实现计划
 ├── plans/                          # 阶段实现计划索引
+│
+├── code-graph-app/                 # 主应用：Spring Boot 后端 (Maven)
+│   ├── pom.xml
+│   └── src/                        # 主应用源码
 │
 ├── idea-code-index-exporter/       # IntelliJ IDEA 插件 + Node 工具 (Gradle)
 │   ├── build.gradle.kts
@@ -20,16 +22,18 @@ tuniu-jira/
 └── README.md                       # 本文件
 ```
 
+> 两个子项目是互相独立的模块，各自独立构建。外层仅保留 `docs/`、`plans/` 与这两个模块目录。
+
 ## 子项目说明
 
-### 1. 主应用（根目录，Spring Boot）
+### 1. 主应用（code-graph-app/，Spring Boot）
 
 对话式 Jira 技术支持单自动化处理系统的后端服务。
 
 - **技术栈**：Spring Boot 2.7 + Java 11 + JPA + MySQL + Spring Security/JWT
 - **AI 能力**：DashScope (OpenAI 兼容) + Qdrant 向量库 + Neo4j 知识图谱
-- **构建**：`mvn clean package`
-- **运行**：`mvn spring-boot:run`
+- **构建**：`cd code-graph-app && mvn clean package`
+- **运行**：`cd code-graph-app && mvn spring-boot:run`
 - **详细文档**：[docs/superpowers/specs/2026-05-27-jira-tech-support-design.md](docs/superpowers/specs/2026-05-27-jira-tech-support-design.md)
 
 ### 2. IDEA 插件（idea-code-index-exporter/）
