@@ -121,15 +121,16 @@ public class AnalysisCapabilityClassifier {
         if ("unknown".equals(route.getCapability())) {
             return true;
         }
-        if (route.getConfidence() < 0.86) {
-            return true;
-        }
+        // 有多个候选时，看 top1 与 top2 的差距：
+        // - 差距足够大（>= 0.18）：LLM 有明确倾向，直接采用，不要求确认
+        // - 差距不够大：真正模棱两可，需要用户确认
         if (route.getAlternatives().size() >= 2) {
             double first = route.getAlternatives().get(0).getConfidence();
             double second = route.getAlternatives().get(1).getConfidence();
             return first - second < 0.18;
         }
-        return false;
+        // 只有一个候选：置信度极低才需要确认
+        return route.getConfidence() < 0.5;
     }
 
     private AnalysisCapabilityRoute fallback(String question) {

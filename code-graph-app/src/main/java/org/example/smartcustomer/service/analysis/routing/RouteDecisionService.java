@@ -21,7 +21,7 @@ public class RouteDecisionService {
         QuestionRoute route = new QuestionRoute();
         copyUnderstanding(route, understanding);
         mergeEvidence(route, evidence);
-        applyDeterministicCorrections(question, route);
+        applyDeterministicCorrections(question, route, understanding, evidence);
 
         if (shouldClarify(route, evidence)) {
             clarify(route, evidence);
@@ -60,7 +60,9 @@ public class RouteDecisionService {
         route.getReasons().addAll(evidence.getReasons());
     }
 
-    private void applyDeterministicCorrections(String question, QuestionRoute route) {
+    private void applyDeterministicCorrections(String question, QuestionRoute route,
+                                               QuestionUnderstandingResult understanding,
+                                               EvidenceGroundingService.GroundedEvidence evidence) {
         String text = question == null ? "" : question;
         boolean inventoryWords = containsAny(text, "有哪些", "所有", "全部", "列表", "盘点", "列出");
         boolean endpointWords = containsAny(text, "API", "接口", "端点") || text.toLowerCase().contains("endpoint");
@@ -100,11 +102,23 @@ public class RouteDecisionService {
                 route.setConfidence(Math.max(route.getConfidence(), 0.6));
             }
         }
+        // scope 判断原则：证据层的作用是补充查询线索，不是改变用户意图。
+        // - LLM 可用时：用 LLM 从用户问题中提取的原始 businessTerms 判断，
+        //   不用 mergeEvidence 后膨胀的 route.businessTerms（混入了意图词典匹配的噪声词）。
+        // - LLM 不可用时：LLM 没机会提取业务词，降级看证据层是否命中了业务意图词典，
+        //   有命中说明用户问题确实包含业务域限定词，走 business_domain。
+        boolean llmAvailable = understanding != null && understanding.getConfidence() > 0;
+        boolean llmHasBusinessTerms = llmAvailable
+            && understanding.getBusinessTerms() != null
+            && !understanding.getBusinessTerms().isEmpty();
+        boolean evidenceHasBusinessTerms = evidence != null
+            && !evidence.getBusinessTerms().isEmpty();
+        boolean hasBusinessDomain = llmHasBusinessTerms || (!llmAvailable && evidenceHasBusinessTerms);
         if ("inventory".equals(route.getTaskType()) && "endpoint".equals(route.getTargetType())) {
-            route.setScope(route.getBusinessTerms().isEmpty() ? "all" : "business_domain");
+            route.setScope(hasBusinessDomain ? "business_domain" : "all");
             route.setConfidence(Math.max(route.getConfidence(), 0.82));
         }
-        if ("diagnosis".equals(route.getTaskType()) && !route.getBusinessTerms().isEmpty()) {
+        if ("diagnosis".equals(route.getTaskType()) && hasBusinessDomain) {
             route.setScope("business_domain");
         }
         if ("impact".equals(route.getTaskType()) && "unknown".equals(route.getTargetType())) {

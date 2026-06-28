@@ -1,28 +1,16 @@
 package org.example.smartcustomer.service;
 
 import org.example.smartcustomer.service.analysis.QuestionRoute;
-import org.example.smartcustomer.service.analysis.chain.CapabilityChain;
 import org.example.smartcustomer.service.analysis.chain.CapabilityChainDispatcher;
 import org.example.smartcustomer.service.analysis.chain.ChainContext;
 import org.example.smartcustomer.service.analysis.chain.ChainResult;
 import org.example.smartcustomer.service.analysis.chain.ChainStatus;
-import org.example.smartcustomer.service.analysis.chain.code.CodeUnderstandingChain;
-import org.example.smartcustomer.service.analysis.chain.impact.ImpactAnalysisChain;
-import org.example.smartcustomer.service.analysis.chain.incident.IncidentDiagnosisChain;
-import org.example.smartcustomer.service.analysis.chain.inventory.InventoryChain;
-import org.example.smartcustomer.service.analysis.chain.knowledge.KnowledgeManagementChain;
-import org.example.smartcustomer.service.analysis.chain.requirement.RequirementAssessmentChain;
-import org.example.smartcustomer.service.analysis.code.CodeMatchService;
-import org.example.smartcustomer.service.analysis.entrypoint.BusinessDomainEndpointInventoryService;
-import org.example.smartcustomer.service.analysis.entrypoint.EndpointInventoryService;
-import org.example.smartcustomer.service.analysis.entrypoint.EntryPointCandidateService;
-import org.example.smartcustomer.service.analysis.entrypoint.GraphNodeInventoryService;
-import org.example.smartcustomer.service.analysis.entrypoint.IntentEntryPointMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+
 
 /**
  * 分析任务分发兼容入口。
@@ -43,28 +31,6 @@ import java.util.List;
 public class AnalysisTaskDispatcher {
 
     private final CapabilityChainDispatcher chainDispatcher;
-
-    public AnalysisTaskDispatcher(KnowledgeGraphQueryService kgQueryService,
-                                  KnowledgeManagementService kmService) {
-        EndpointInventoryService endpointInventoryService = new EndpointInventoryService(kgQueryService);
-        BusinessDomainEndpointInventoryService businessDomainEndpointInventoryService = new BusinessDomainEndpointInventoryService(
-            endpointInventoryService,
-            new EntryPointCandidateService(new IntentEntryPointMatcher(kmService)));
-        GraphNodeInventoryService graphNodeInventoryService = new GraphNodeInventoryService(kgQueryService);
-        CodeMatchService codeMatchService = new CodeMatchService(kgQueryService, new EntityAliasResolver(kgQueryService));
-
-        // 这个构造器主要给单测和旧的便利构造使用。Spring 运行时会走下面的 Bean 构造器。
-        // 手工组装同一批服务链，保证测试路径和真实运行路径一致。
-        List<CapabilityChain> chains = List.of(
-            new InventoryChain(endpointInventoryService, businessDomainEndpointInventoryService, graphNodeInventoryService),
-            new CodeUnderstandingChain(codeMatchService),
-            new ImpactAnalysisChain(codeMatchService),
-            new IncidentDiagnosisChain(),
-            new RequirementAssessmentChain(),
-            new KnowledgeManagementChain()
-        );
-        this.chainDispatcher = new CapabilityChainDispatcher(chains);
-    }
 
     @Autowired
     public AnalysisTaskDispatcher(CapabilityChainDispatcher chainDispatcher) {
