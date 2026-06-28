@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>代码智能问答系统</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f7fa; color: #333; height: 100vh; display: flex; flex-direction: column; }
+.header { background: #1a73e8; color: white; padding: 14px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 18px; font-weight: 600; }
+.header .stats { font-size: 12px; opacity: 0.9; }
+.tabs { background: white; padding: 0 24px; border-bottom: 1px solid #e8eaed; display: flex; gap: 4px; }
+.tab { padding: 12px 20px; cursor: pointer; border-bottom: 2px solid transparent; font-size: 14px; color: #666; }
+.tab.active { color: #1a73e8; border-bottom-color: #1a73e8; font-weight: 500; }
+.main { flex: 1; display: flex; overflow: hidden; }
+.chat-area { flex: 1; display: flex; flex-direction: column; }
+.messages { flex: 1; overflow-y: auto; padding: 20px 24px; }
+.msg { margin-bottom: 16px; max-width: 85%; }
+.msg.user { margin-left: auto; }
+.msg-bubble { padding: 12px 16px; border-radius: 12px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.msg.user .msg-bubble { background: #1a73e8; color: white; border-bottom-right-radius: 4px; }
+.msg.bot .msg-bubble { background: white; color: #333; border: 1px solid #e8eaed; border-bottom-left-radius: 4px; }
+.msg-bubble code { background: rgba(0,0,0,0.08); padding: 2px 5px; border-radius: 3px; font-family: "JetBrains Mono", monospace; font-size: 13px; }
+.msg.user .msg-bubble code { background: rgba(255,255,255,0.2); }
+.refs { margin-top: 8px; font-size: 12px; }
+.ref-section { margin-top: 6px; padding: 8px 10px; background: #f8f9fa; border-radius: 6px; border-left: 3px solid #1a73e8; }
+.ref-title { font-weight: 600; color: #1a73e8; margin-bottom: 4px; font-size: 12px; }
+.ref-item { color: #555; padding: 2px 0; }
+.ref-item .score { color: #999; font-size: 11px; }
+.input-area { padding: 16px 24px; background: white; border-top: 1px solid #e8eaed; }
+.input-row { display: flex; gap: 12px; align-items: flex-end; }
+.input-row textarea { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; font-size: 14px; resize: none; height: 44px; max-height: 120px; font-family: inherit; outline: none; transition: border-color 0.2s; }
+.input-row textarea:focus { border-color: #1a73e8; }
+.btn { padding: 10px 24px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+.btn-primary { background: #1a73e8; color: white; }
+.btn-primary:hover { background: #1557b0; }
+.btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+.sidebar { width: 380px; border-left: 1px solid #e8eaed; background: white; overflow-y: auto; padding: 16px; display: none; }
+.sidebar.show { display: block; }
+.sidebar h3 { font-size: 14px; color: #333; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+.trace-summary { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+.trace-metric { padding:8px; border:1px solid #edf0f4; border-radius:6px; background:#f8fafc; }
+.trace-metric strong { display:block; font-size:15px; color:#1a73e8; }
+.trace-metric span { font-size:11px; color:#777; }
+.trace-step { padding:10px 0; border-bottom:1px solid #eef1f4; font-size:12px; line-height:1.5; }
+.trace-step-title { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; color:#333; }
+.trace-badge { flex:none; font-size:11px; padding:2px 6px; border-radius:999px; background:#edf4ff; color:#1a73e8; }
+.trace-detail { margin-top:4px; color:#666; word-break:break-word; }
+.trace-meta { margin-top:4px; color:#999; font-size:11px; }
+.trace-llm { margin-top:6px; padding:6px 8px; border-radius:6px; background:#fffdf4; color:#6b5400; font-size:11px; }
+.verdict { padding: 8px 12px; margin-bottom: 8px; border-radius: 6px; font-size: 13px; }
+.verdict.pass { background: #e6f4ea; border-left: 3px solid #34a853; }
+.verdict.fail { background: #fce8e6; border-left: 3px solid #ea4335; }
+.verdict.uncertain { background: #fef7e0; border-left: 3px solid #fbbc04; }
+.verdict .v-type { font-weight: 600; }
+.verdict .v-detail { color: #666; margin-top: 4px; font-size: 12px; }
+.loading { display: inline-block; width: 16px; height: 16px; border: 2px solid #ddd; border-top-color: #1a73e8; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.suggest { padding: 6px 10px; background: #f0f4ff; border-radius: 6px; font-size: 12px; color: #1a73e8; cursor: pointer; margin: 2px; display: inline-block; }
+.suggest:hover { background: #dbe5ff; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🔍 代码智能问答系统</h1>
+  <div class="stats" id="stats">加载中...</div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-mode="chat">💬 智能问答</div>
+  <div class="tab" data-mode="km">📚 知识管理</div>
+</div>
+
+<div class="main">
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="msg bot">
+        <div class="msg-bubble">
+          👋 欢迎使用代码智能问答系统！你可以问我关于 <code>avd_new</code> 项目的任何代码问题。
+          <br><br>
+          <div style="margin-top:8px;">
+            <span class="suggest" onclick="fillQuestion('FltSendBicPublisher是做什么的，谁调用了它')">FltSendBicPublisher 是做什么的</span>
+            <span class="suggest" onclick="fillQuestion('AvApi.query 方法的调用链是什么')">AvApi.query 调用链</span>
+            <span class="suggest" onclick="fillQuestion('系统有哪些API端点')">系统有哪些 API 端点</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="messages" id="kmPanel" style="display:none;"></div>
+    <div class="input-area" id="inputArea">
+      <div class="input-row">
+        <textarea id="input" placeholder="输入你的问题..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}"></textarea>
+        <button class="btn btn-primary" id="sendBtn" onclick="send()">发送</button>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar" id="sidebar">
+    <div id="sidebarContent"></div>
+  </div>
+</div>
+
+<script>
+let currentMode = 'chat';
+let currentConversationId = localStorage.getItem('analysisConversationId') || null;
+let currentPathId = null;
+let currentUnknownFacts = [];
+let currentParsedFacts = [];
+let currentPathCandidates = [];
+const API_BASE = resolveApiBase();
+
+function resolveApiBase() {
+  const host = window.location.hostname;
+  const isAppOrigin = window.location.protocol === 'http:'
+    && (host === 'localhost' || host === '127.0.0.1')
+    && window.location.port === '8080';
+  if (!isAppOrigin) {
+    return 'http://localhost:8080';
+  }
+  return '';
+}
+
+function initTracePanel() {
+  const sidebar = document.getElementById('sidebar');
+  const content = document.getElementById('sidebarContent');
+  if (!sidebar || !content) return;
+  sidebar.classList.add('show');
+  if (!content.innerHTML.trim()) {
+    content.innerHTML = '<h3>执行日志</h3><div style="font-size:12px;color:#777;line-height:1.6;">发起对话后，这里会显示问题路由、代码检索、模型调用和 token 统计。</div>';
+  }
+}
+
+async function loadTrace() {
+  if (!currentConversationId) {
+    initTracePanel();
+    return;
+  }
+  try {
+    const trace = await fetchJson(API_BASE + '/api/analyze/trace/' + encodeURIComponent(currentConversationId));
+    renderTrace(trace);
+  } catch (e) {
+    const content = document.getElementById('sidebarContent');
+    if (content) {
+      content.innerHTML = '<h3>执行日志</h3><div style="font-size:12px;color:#ea4335;">日志加载失败: ' + escapeHtml(e.message) + '</div>';
+    }
+  }
+}
+
+function renderTrace(trace) {
+  initTracePanel();
+  const content = document.getElementById('sidebarContent');
+  const steps = trace && trace.steps ? trace.steps : [];
+  let html = '<h3>执行日志</h3>';
+  html += '<div class="trace-summary">';
+  html += '<div class="trace-metric"><strong>' + (trace.modelCalls || 0) + '</strong><span>模型调用</span></div>';
+  html += '<div class="trace-metric"><strong>' + (trace.totalInputTokens || 0) + '</strong><span>输入 token</span></div>';
+  html += '<div class="trace-metric"><strong>' + (trace.totalOutputTokens || 0) + '</strong><span>输出 token</span></div>';
+  html += '</div>';
+  html += '<div style="font-size:12px;color:#666;margin-bottom:10px;">总 token: <strong>' + (trace.totalTokens || 0) + '</strong></div>';
+  if (!steps.length) {
+    html += '<div style="font-size:12px;color:#777;line-height:1.6;">暂无执行步骤。发送问题后会自动刷新。</div>';
+    content.innerHTML = html;
+    return;
+  }
+  steps.forEach((step, i) => {
+    const status = step.status === 'running' ? '执行中' : step.status === 'failed' ? '失败' : '完成';
+    const duration = step.durationMs ? step.durationMs + 'ms' : '';
+    html += '<div class="trace-step">';
+    html += '<div class="trace-step-title"><span>' + (i + 1) + '. ' + escapeHtml(step.title || step.stage || '步骤') + '</span><span class="trace-badge">' + escapeHtml(status) + '</span></div>';
+    if (step.detail) {
+      html += '<div class="trace-detail">' + escapeHtml(step.detail) + '</div>';
+    }
+    html += '<div class="trace-meta">';
+    if (step.stage) html += escapeHtml(step.stage);
+    if (step.dataSource) html += ' · 数据源: ' + escapeHtml(step.dataSource);
+    if (duration) html += ' · ' + escapeHtml(duration);
+    html += '</div>';
+    if (step.llmCall) {
+      html += '<div class="trace-llm">模型: <strong>' + escapeHtml(step.modelName || '-') + '</strong><br>';
+      html += '输入 token: ' + (step.inputTokens || 0) + '，输出 token: ' + (step.outputTokens || 0) + '，合计: ' + (step.totalTokens || 0);
+      if (step.estimatedTokens) html += '<br>注: 当前 token 为估算或部分估算';
+      html += '</div>';
+    }
+    html += '</div>';
+  });
+  content.innerHTML = html;
+}
+
+async function fetchJson(url, options) {
+  try {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${url}`);
+    }
+    return response.json();
+  } catch (e) {
+    throw new Error(`${e.message} (${url})`);
+  }
+}
+
+async function resolveNext(facts) {
+  const data = await fetchJson(API_BASE + '/api/analyze/resolve-next', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      conversationId: currentConversationId,
+      facts: facts,
+      selectedPathId: currentPathId
+    })
+  });
+  if (data.conversationId) {
+    currentConversationId = data.conversationId;
+    localStorage.setItem('analysisConversationId', currentConversationId);
+  }
+  await loadTrace();
+  return data;
+}
+
+async function parseMaterialFacts(material) {
+  return fetchJson(API_BASE + '/api/analyze/parse-facts', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      material: material,
+      expectedFacts: currentUnknownFacts
+    })
+  });
+}
+
+// Tab 切换
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentMode = tab.dataset.mode;
+    const input = document.getElementById('input');
+    const sidebar = document.getElementById('sidebar');
+
+    if (currentMode === 'chat') {
+      input.style.display = '';
+      document.getElementById('sendBtn').style.display = '';
+      document.getElementById('inputArea').style.display = '';
+      initTracePanel();
+      loadTrace();
+      document.getElementById('messages').style.display = '';
+      document.getElementById('kmPanel').style.display = 'none';
+    } else if (currentMode === 'km') {
+      input.style.display = 'none';
+      document.getElementById('sendBtn').style.display = 'none';
+      document.getElementById('inputArea').style.display = 'none';
+      sidebar.classList.remove('show');
+      document.getElementById('messages').style.display = 'none';
+      document.getElementById('kmPanel').style.display = '';
+      loadKnowledgeManagement();
+      return;
+    }
+  };
+});
+
+// ============ 知识管理 ============
+async function loadKnowledgeManagement() {
+  const panel = document.getElementById('kmPanel');
+  if (!panel) return;
+  panel.innerHTML = '<div class="msg bot"><div class="msg-bubble"><span class="loading"></span> 加载知识管理...</div></div>';
+
+  const [systems, glossary, intents] = await Promise.all([
+    fetch(API_BASE + '/api/km/systems').then(r => r.json()),
+    fetch(API_BASE + '/api/km/glossary?systemCode=ats-avd').then(r => r.json()),
+    fetch(API_BASE + '/api/km/intents?systemCode=ats-avd').then(r => r.json())
+  ]);
+
+  // 获取每个系统的文件清单
+  const fileLists = await Promise.all(
+    systems.map(s => fetch(API_BASE + '/api/km/import-files?systemCode=' + s.systemCode).then(r => r.json()))
+  );
+
+  let html = '<div class="msg bot"><div class="msg-bubble">';
+
+  // 系统列表 + 文件清单
+  html += '<h3>🖥️ 已接入系统 <button class="btn btn-primary" style="font-size:12px;padding:4px 10px;margin-left:8px;" onclick="showImportForm()">+ 导入新系统</button></h3>';
+
+  for (let si = 0; si < systems.length; si++) {
+    const s = systems[si];
+    const files = fileLists[si] || [];
+    const imported = files.filter(f => f.importStatus === 'imported').length;
+    const missing = files.filter(f => f.importStatus === 'missing').length;
+    const failed = files.filter(f => f.importStatus === 'failed').length;
+    const pending = files.filter(f => f.importStatus === 'pending').length;
+
+    html += `<div style="border:1px solid #ddd;border-radius:8px;padding:12px;margin:8px 0;">`;
+    html += `<div style="display:flex;justify-content:space-between;align-items:center;">`;
+    html += `<strong>${escapeHtml(s.systemName)} <code style="font-size:12px;color:#666;">${escapeHtml(s.systemCode)}</code></strong>`;
+    html += `<span style="font-size:12px;color:#666;">`;
+    html += `✅ ${imported} 已导入`;
+    if (pending > 0) html += ` | ⏳ ${pending} 待处理`;
+    if (missing > 0) html += ` | <span style="color:#ea4333;">❌ ${missing} 缺失</span>`;
+    if (failed > 0) html += ` | <span style="color:#ea4333;">⚠️ ${failed} 失败</span>`;
+    html += `</span>`;
+    html += `</div>`;
+    if (s.description) html += `<div style="font-size:12px;color:#999;margin-top:4px;">${escapeHtml(s.description)}</div>`;
+    if (s.repoPath) html += `<div style="font-size:11px;color:#999;">仓库: ${escapeHtml(s.repoPath)}</div>`;
+
+    // 文件清单（折叠展开）
+    const toggleId = `filelist_${si}`;
+    html += `<div style="margin-top:6px;">`;
+    html += `<a href="javascript:void(0)" onclick="toggleFileList('${toggleId}')" style="font-size:12px;color:#1a73e8;text-decoration:none;">📂 查看文件清单 (${files.length} 个文件)</a>`;
+    html += `<div id="${toggleId}" style="display:none;margin-top:8px;">`;
+
+    const fileInfo = {
+      'knowledge_graph': {'name': 'knowledge_graph.json', 'desc': '调用关系图谱', 'required': '必需', 'howto': 'IDEA 插件导出'},
+      'semantic_documents': {'name': 'semantic_documents.json', 'desc': '语义文档', 'required': '必需', 'howto': 'Node 脚本: build-semantic-documents.js'},
+      'intent_dict': {'name': 'intent_dict.json', 'desc': '意图词典', 'required': '推荐', 'howto': 'Node 脚本: generate-intent-dict.js'},
+      'code_index': {'name': 'code_index.json', 'desc': '代码结构', 'required': '推荐', 'howto': 'IDEA 插件导出'},
+      'system_index': {'name': 'system_index.json', 'desc': '系统符号', 'required': '推荐', 'howto': 'IDEA 插件导出'},
+      'intent_seed': {'name': 'intent_seed.json', 'desc': '意图种子', 'required': '可选', 'howto': 'IDEA 插件导出'},
+      'business_glossary': {'name': 'business_glossary.json', 'desc': '业务词汇', 'required': '可选', 'howto': 'Node 脚本: init-ai-knowledge.js'}
+    };
+
+    html += `<table style="width:100%;border-collapse:collapse;font-size:11px;">`;
+    html += `<tr style="background:#f8f8f8;"><th style="padding:4px;border:1px solid #eee;text-align:left;">文件</th><th style="padding:4px;border:1px solid #eee;text-align:left;">说明</th><th style="padding:4px;border:1px solid #eee;">存储位置</th><th style="padding:4px;border:1px solid #eee;">必需</th><th style="padding:4px;border:1px solid #eee;">状态</th><th style="padding:4px;border:1px solid #eee;text-align:left;">获取方式</th></tr>`;
+    for (const f of files) {
+      const info = fileInfo[f.fileType] || {'name': f.fileType, 'desc': '', 'required': '', 'howto': ''};
+      const reqColor = info.required === '必需' ? '#ea4333' : info.required === '推荐' ? '#fbbc04' : '#999';
+      const statusIcon = f.importStatus === 'imported' ? '✅' : f.importStatus === 'missing' ? '❌' : f.importStatus === 'failed' ? '⚠️' : '⏳';
+      const statusColor = f.importStatus === 'imported' ? '#34a853' : f.importStatus === 'missing' ? '#ea4335' : '#fbbc04';
+      html += `<tr>`;
+      html += `<td style="padding:4px;border:1px solid #eee;"><code>${escapeHtml(info.name)}</code></td>`;
+      html += `<td style="padding:4px;border:1px solid #eee;color:#666;">${escapeHtml(info.desc)}</td>`;
+      html += `<td style="padding:4px;border:1px solid #eee;text-align:center;">${escapeHtml(f.storageTarget || '-')}</td>`;
+      html += `<td style="padding:4px;border:1px solid #eee;text-align:center;color:${reqColor};">${info.required}</td>`;
+      html += `<td style="padding:4px;border:1px solid #eee;text-align:center;color:${statusColor};">${statusIcon} ${f.importStatus}</td>`;
+      html += `<td style="padding:4px;border:1px solid #eee;color:#999;font-size:10px;">${escapeHtml(info.howto)}</td>`;
+      html += `</tr>`;
+    }
+    html += `</table>`;
+    html += `</div>`;  // 折叠内容结束
+    html += `</div>`;  // 文件清单区域结束
+    html += `</div>`;  // 系统卡片结束
+  }
+
+  // 词汇表
+  html += '<h3 style="margin-top:20px;">📖 业务词汇表 <button class="btn btn-primary" style="font-size:12px;padding:4px 10px;margin-left:8px;" onclick="showGlossaryEditor()">+ 新增词汇</button></h3>';
+  html += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;">';
+  html += '<tr style="background:#f0f0f0;"><th style="padding:6px;border:1px solid #ddd;text-align:left;">词汇</th><th style="padding:6px;border:1px solid #ddd;text-align:left;">含义</th><th style="padding:6px;border:1px solid #ddd;">置信度</th><th style="padding:6px;border:1px solid #ddd;">状态</th><th style="padding:6px;border:1px solid #ddd;">操作</th></tr>';
+  for (const g of glossary) {
+    const statusColor = g.status === 'confirmed' ? '#34a853' : g.status === 'rejected' ? '#ea4335' : '#fbbc04';
+    html += `<tr><td style="padding:6px;border:1px solid #ddd;"><code>${escapeHtml(g.term)}</code></td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;">${escapeHtml(g.meaning || '')}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;">${g.confidence}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;color:${statusColor};">${g.status}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;"><button onclick="editGlossary('${escapeHtml(g.term)}','${escapeHtml(g.meaning||'')}','${g.confidence}','${g.status}')" style="font-size:11px;padding:2px 6px;cursor:pointer;">编辑</button> <button onclick="deleteGlossary('${escapeHtml(g.term)}')" style="font-size:11px;padding:2px 6px;color:red;cursor:pointer;">删除</button></td></tr>`;
+  }
+  html += '</table>';
+
+  // 意图列表
+  html += '<h3 style="margin-top:20px;">🎯 意图词典 <button class="btn btn-primary" style="font-size:12px;padding:4px 10px;margin-left:8px;" onclick="showIntentEditor()">+ 新增意图</button></h3>';
+  html += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;">';
+  html += '<tr style="background:#f0f0f0;"><th style="padding:6px;border:1px solid #ddd;text-align:left;">意图</th><th style="padding:6px;border:1px solid #ddd;">类型</th><th style="padding:6px;border:1px solid #ddd;">范围</th><th style="padding:6px;border:1px solid #ddd;text-align:left;">同义词</th><th style="padding:6px;border:1px solid #ddd;text-align:left;">关键词</th><th style="padding:6px;border:1px solid #ddd;">来源</th><th style="padding:6px;border:1px solid #ddd;">操作</th></tr>';
+  for (const i of intents) {
+    const sourceColor = i.source === 'manual' ? '#34a853' : i.source === 'llm-generated' ? '#1a73e8' : '#999';
+    html += `<tr><td style="padding:6px;border:1px solid #ddd;"><strong>${escapeHtml(i.intent)}</strong></td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;">${i.intentType}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;">${i.scope}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;font-size:11px;">${escapeHtml((i.synonyms||'').substring(0,50))}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;font-size:11px;">${escapeHtml((i.keywords||'').substring(0,50))}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;color:${sourceColor};">${i.source}</td>`;
+    html += `<td style="padding:6px;border:1px solid #ddd;text-align:center;"><button onclick="deleteIntent('${escapeHtml(i.intent)}','${escapeHtml(i.scope)}')" style="font-size:11px;padding:2px 6px;color:red;cursor:pointer;">删除</button></td></tr>`;
+  }
+  html += '</table>';
+
+  html += '</div></div>';
+  panel.innerHTML = html;
+}
+
+function toggleFileList(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
+}
+
+function showImportForm() {
+  const messages = document.getElementById('kmPanel');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-bubble">
+    <strong>📦 导入系统数据</strong>
+    <div style="margin-top:10px;font-size:13px;line-height:2;">
+      <label>系统代码 *:</label><br>
+      <input id="imp_systemCode" placeholder="ats-avd" style="width:200px;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>系统名称 *:</label><br>
+      <input id="imp_systemName" placeholder="AVD 航班余位查询系统" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>仓库路径:</label><br>
+      <input id="imp_repoPath" placeholder="/path/to/repo" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>系统别名:</label><br>
+      <input id="imp_aliases" placeholder="avd,ats-avd,余位" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>业务领域:</label><br>
+      <input id="imp_domains" placeholder="余位查询,实时余位,缓存余位" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>负责人:</label><br>
+      <input id="imp_owner" placeholder="团队或负责人" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>环境:</label><br>
+      <input id="imp_env" placeholder="prod/test/dev" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>描述:</label><br>
+      <input id="imp_description" placeholder="系统描述" style="width:100%;padding:4px;border:1px solid #ddd;border-radius:4px;"><br><br>
+
+      <label>导入模式:</label>
+      <select id="imp_mode" style="padding:4px;">
+        <option value="full">全量导入（先清空旧数据）</option>
+        <option value="incremental">增量导入（只更新/新增）</option>
+      </select><br><br>
+
+      <label>数据文件路径:</label><br>
+      <table style="width:100%;font-size:12px;border-collapse:collapse;">
+        <tr style="background:#f0f0f0;">
+          <th style="padding:4px;width:180px;text-align:left;">文件</th>
+          <th style="padding:4px;text-align:left;">路径</th>
+          <th style="padding:4px;width:120px;">必需</th>
+        </tr>
+        <tr>
+          <td style="padding:4px;"><b>knowledge_graph.json</b></td>
+          <td><input id="imp_kgPath" placeholder="/path/to/knowledge_graph.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#ea4333;">必需</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 代码调用关系图谱（节点=类/方法/表/配置，边=调用/使用关系），导入到 Neo4j<br>
+          <b>不导入的影响:</b> 无法查询调用链、无法找到接口/方法的调用关系、无法做关联分析<br>
+          <b>如何获取:</b> IDEA 插件 idea-code-index-exporter 导出 → Tools → Export Code Index
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>semantic_documents.json</b></td>
+          <td><input id="imp_semanticPath" placeholder="/path/to/semantic_documents.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#ea4333;">必需</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 语义文档（代码描述文本+业务术语+问题示例），向量化后存入 Qdrant，用于语义检索<br>
+          <b>不导入的影响:</b> 无法通过自然语言检索代码、无法按业务术语匹配接口<br>
+          <b>如何获取:</b> 执行 Node 脚本: <code>node tools/build-semantic-documents.js /path/to/project</code>
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>intent_dict.json</b></td>
+          <td><input id="imp_intentPath" placeholder="/path/to/intent_dict.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#fbbc04;">推荐</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 意图词典（业务意图→技术入口映射），导入到 MySQL，用户问题优先匹配意图<br>
+          <b>不导入的影响:</b> "余位查询"等业务术语无法直接匹配到 AvApi.query，需要走语义检索<br>
+          <b>如何获取:</b> 执行 Node 脚本: <code>node tools/generate-intent-dict.js /path/to/project</code>（规则版）或加 <code>--with-llm</code>（LLM 增强版）
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>code_index.json</b></td>
+          <td><input id="imp_codeIndexPath" placeholder="/path/to/code_index.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#fbbc04;">推荐</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 代码结构索引（类/方法/参数/注解/源码片段），加载到内存，供 L1 验证和 javadoc 缓存使用<br>
+          <b>不导入的影响:</b> L1 验证无法检查类名/方法名是否存在、候选接口列表无业务描述（javadoc）<br>
+          <b>如何获取:</b> IDEA 插件 idea-code-index-exporter 导出 → Tools → Export Code Index<br>
+          <b>注意:</b> 导入后需重启应用生效
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>system_index.json</b></td>
+          <td><input id="imp_systemIndexPath" placeholder="/path/to/system_index.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#fbbc04;">推荐</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 系统索引（API 端点/数据库表/配置项/Mapper/外部 API），加载到内存，供 L1 验证使用<br>
+          <b>不导入的影响:</b> L1 验证无法检查表名/配置/端点是否存在<br>
+          <b>如何获取:</b> IDEA 插件 idea-code-index-exporter 导出 → Tools → Export Code Index<br>
+          <b>注意:</b> 导入后需重启应用生效
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>external_calls.json</b></td>
+          <td><input id="imp_externalCallsPath" placeholder="/path/to/external_calls.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#fbbc04;">推荐</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 外部调用点（HTTP/RPC/IDL/MQ），导入到 Neo4j，用于跨系统接口链路解析<br>
+          <b>不导入的影响:</b> 只能知道系统内调用链，无法自动还原上游/下游系统接口关系<br>
+          <b>注意:</b> URL 来自配置时只作为候选，不当作线上真实值
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>config_catalog.json</b></td>
+          <td><input id="imp_configCatalogPath" placeholder="/path/to/config_catalog.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#fbbc04;">推荐</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 配置项目录（配置 key、默认候选值、可覆盖状态、影响范围），导入到 Neo4j<br>
+          <b>不导入的影响:</b> 无法把配置 URL、开关、运行时覆盖项作为待确认数据纳入链路分析<br>
+          <b>注意:</b> 项目配置文件里的值只标记为 candidate，不能当作 confirmed
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>intent_seed.json</b></td>
+          <td><input id="imp_intentSeedPath" placeholder="/path/to/intent_seed.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#999;">可选</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 意图种子数据（IDEA 插件导出的入口方法+注解+JavaDoc），加载到内存，用于候选接口的业务描述<br>
+          <b>不导入的影响:</b> 候选接口列表的业务描述可能不准确（fallback 到语义文档的 businessTerms）<br>
+          <b>如何获取:</b> IDEA 插件 idea-code-index-exporter 导出 → Tools → Export Code Index<br>
+          <b>注意:</b> 导入后需重启应用生效
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>business_glossary.json</b></td>
+          <td><input id="imp_glossaryPath" placeholder="/path/to/business_glossary.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#999;">可选</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 业务词汇表（缩写/术语→含义映射），导入到 MySQL，供 LLM 增强脚本联动使用<br>
+          <b>不导入的影响:</b> LLM 增强生成 intent_dict 时无法自动补充同义词<br>
+          <b>如何获取:</b> 执行 Node 脚本: <code>node tools/init-ai-knowledge.js /path/to/project</code>
+        </td></tr>
+
+        <tr>
+          <td style="padding:4px;"><b>semantic_overrides.json</b></td>
+          <td><input id="imp_semanticOverridesPath" placeholder="/path/to/semantic_overrides.json" style="width:100%;padding:3px;border:1px solid #ddd;border-radius:3px;"></td>
+          <td style="padding:4px;color:#999;">可选</td>
+        </tr>
+        <tr><td colspan="3" style="padding:4px 4px 8px 4px;color:#666;font-size:11px;">
+          <b>作用:</b> 人工修正的图谱关系补充，导入到 Neo4j<br>
+          <b>如何获取:</b> 执行 Node 脚本: <code>node tools/init-ai-knowledge.js /path/to/project</code>
+        </td></tr>
+      </table>
+      <br>
+      <button class="btn btn-primary" onclick="executeImport()">开始导入</button>
+      <button class="btn" onclick="loadKnowledgeManagement()" style="background:#ccc;">取消</button>
+    </div>
+  </div>`;
+  messages.appendChild(div);
+  document.getElementById('kmPanel').scrollTop = 999999;
+}
+
+async function executeImport() {
+  const systemCode = document.getElementById('imp_systemCode').value.trim();
+  const systemName = document.getElementById('imp_systemName').value.trim();
+  if (!systemCode || !systemName) { alert('系统代码和名称必填'); return; }
+
+  const req = {
+    systemCode: systemCode,
+    systemName: systemName,
+    repoPath: document.getElementById('imp_repoPath').value.trim() || null,
+    aliases: document.getElementById('imp_aliases').value.trim() || null,
+    domains: document.getElementById('imp_domains').value.trim() || null,
+    owner: document.getElementById('imp_owner').value.trim() || null,
+    env: document.getElementById('imp_env').value.trim() || null,
+    description: document.getElementById('imp_description').value.trim() || null,
+    fullImport: document.getElementById('imp_mode').value === 'full',
+    knowledgeGraphPath: document.getElementById('imp_kgPath').value.trim() || null,
+    intentDictPath: document.getElementById('imp_intentPath').value.trim() || null,
+    glossaryPath: document.getElementById('imp_glossaryPath').value.trim() || null,
+    semanticDocumentsPath: document.getElementById('imp_semanticPath').value.trim() || null,
+    codeIndexPath: document.getElementById('imp_codeIndexPath').value.trim() || null,
+    systemIndexPath: document.getElementById('imp_systemIndexPath').value.trim() || null,
+    externalCallsPath: document.getElementById('imp_externalCallsPath').value.trim() || null,
+    configCatalogPath: document.getElementById('imp_configCatalogPath').value.trim() || null,
+    intentSeedPath: document.getElementById('imp_intentSeedPath').value.trim() || null,
+    semanticOverridesPath: document.getElementById('imp_semanticOverridesPath') ? document.getElementById('imp_semanticOverridesPath').value.trim() || null : null
+  };
+
+  const messages = document.getElementById('kmPanel');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = '<div class="msg-bubble"><span class="loading"></span> 正在导入...</div>';
+  messages.appendChild(div);
+
+  try {
+    const res = await fetch(API_BASE + '/api/km/import', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(req)
+    });
+    const result = await res.json();
+
+    let html = '<strong>📦 导入结果</strong><br><br>';
+    html += '<strong>' + escapeHtml(result.summary || '完成') + '</strong><br><br>';
+    for (const step of (result.steps || [])) {
+      html += step + '<br>';
+    }
+    div.querySelector('.msg-bubble').innerHTML = html;
+  } catch(e) {
+    div.querySelector('.msg-bubble').innerHTML = '❌ 导入失败: ' + escapeHtml(e.message);
+  }
+}
+
+async function ingestSemantic() {
+  const messages = document.getElementById('kmPanel');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = '<div class="msg-bubble"><span class="loading"></span> 正在导入语义文档到 Qdrant...</div>';
+  messages.appendChild(div);
+  try {
+    const res = await fetch(API_BASE + '/api/code-rag/ingest-semantic', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({rebuild: true})
+    });
+    const result = await res.json();
+    let html = '<strong>📦 语义文档导入</strong><br>';
+    if (result.success) {
+      html += '✅ 成功导入 ' + result.ingestedCount + ' 个文档到 Qdrant';
+    } else {
+      html += '❌ 导入失败';
+    }
+    div.querySelector('.msg-bubble').innerHTML = html;
+  } catch(e) {
+    div.querySelector('.msg-bubble').innerHTML = '❌ 导入失败: ' + escapeHtml(e.message);
+  }
+}
+
+function showGlossaryEditor(term, meaning, confidence, status) {
+  term = term || '';
+  meaning = meaning || '';
+  confidence = confidence || '0.5';
+  status = status || 'confirmed';
+
+  const messages = document.getElementById('kmPanel');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-bubble">
+    <strong>编辑词汇</strong>
+    <div style="margin-top:8px;">
+      <label>词汇:</label><br>
+      <input id="g_term" value="${term}" style="width:100%;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;" ${term ? 'readonly' : ''}><br>
+      <label>含义:</label><br>
+      <input id="g_meaning" value="${meaning}" style="width:100%;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>置信度:</label><br>
+      <input id="g_confidence" value="${confidence}" type="number" step="0.05" min="0" max="1" style="width:80px;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>状态:</label>
+      <select id="g_status" style="padding:4px;margin:4px 0;">
+        <option value="confirmed" ${status==='confirmed'?'selected':''}>confirmed</option>
+        <option value="needs-review" ${status==='needs-review'?'selected':''}>needs-review</option>
+        <option value="rejected" ${status==='rejected'?'selected':''}>rejected</option>
+      </select><br><br>
+      <button class="btn btn-primary" onclick="saveGlossary()">保存</button>
+      <button class="btn" onclick="loadKnowledgeManagement()" style="background:#ccc;">取消</button>
+    </div>
+  </div>`;
+  messages.appendChild(div);
+  document.getElementById('kmPanel').scrollTop = 999999;
+}
+
+async function saveGlossary() {
+  const term = document.getElementById('g_term').value.trim();
+  const meaning = document.getElementById('g_meaning').value.trim();
+  const confidence = parseFloat(document.getElementById('g_confidence').value);
+  const statusVal = document.getElementById('g_status').value;
+  if (!term) { alert('词汇不能为空'); return; }
+
+  const res = await fetch(API_BASE + '/api/km/glossary', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({term, meaning, aliases: [term], confidence, status: statusVal})
+  });
+  if (res.ok) {
+    alert('✅ 保存成功，实时生效');
+    loadKnowledgeManagement();
+  } else {
+    alert('❌ 保存失败');
+  }
+}
+
+async function deleteGlossary(term) {
+  if (!confirm(`确认删除词汇 "${term}"？`)) return;
+  await fetch(API_BASE + `/api/km/glossary?systemCode=ats-avd&term=${encodeURIComponent(term)}`, {method: 'DELETE'});
+  loadKnowledgeManagement();
+}
+
+function showIntentEditor() {
+  const messages = document.getElementById('kmPanel');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-bubble">
+    <strong>新增意图</strong>
+    <div style="margin-top:8px;">
+      <label>意图名:</label><br>
+      <input id="i_intent" placeholder="如: 余位查询" style="width:100%;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>类型:</label>
+      <select id="i_type" style="padding:4px;margin:4px 0;">
+        <option value="QUERY">QUERY</option><option value="UPDATE">UPDATE</option>
+        <option value="CREATE">CREATE</option><option value="DELETE">DELETE</option>
+        <option value="SYNC">SYNC</option><option value="NOTIFY">NOTIFY</option>
+      </select>
+      <label>范围:</label>
+      <select id="i_scope" style="padding:4px;margin:4px 0;">
+        <option value="business">business</option>
+        <option value="endpoint">endpoint</option>
+        <option value="internal">internal</option>
+      </select><br>
+      <label>同义词(逗号分隔):</label><br>
+      <input id="i_synonyms" placeholder="座位查询,seat query" style="width:100%;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;"><br>
+      <label>关键词(逗号分隔):</label><br>
+      <input id="i_keywords" placeholder="余位,座位,seat,avail" style="width:100%;padding:4px;margin:4px 0;border:1px solid #ddd;border-radius:4px;"><br><br>
+      <button class="btn btn-primary" onclick="saveIntent()">保存</button>
+      <button class="btn" onclick="loadKnowledgeManagement()" style="background:#ccc;">取消</button>
+    </div>
+  </div>`;
+  messages.appendChild(div);
+  document.getElementById('kmPanel').scrollTop = 999999;
+}
+
+async function saveIntent() {
+  const intent = document.getElementById('i_intent').value.trim();
+  const intentType = document.getElementById('i_type').value;
+  const scope = document.getElementById('i_scope').value;
+  const synonyms = document.getElementById('i_synonyms').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const keywords = document.getElementById('i_keywords').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if (!intent) { alert('意图名不能为空'); return; }
+
+  const res = await fetch(API_BASE + '/api/km/intents', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({intent, intentType, scope, synonyms, keywords})
+  });
+  if (res.ok) {
+    alert('✅ 保存成功，实时生效');
+    loadKnowledgeManagement();
+  } else {
+    alert('❌ 保存失败');
+  }
+}
+
+async function deleteIntent(intent, scope) {
+  if (!confirm(`确认删除意图 "${intent}"？`)) return;
+  await fetch(API_BASE + `/api/km/intents?systemCode=ats-avd&intent=${encodeURIComponent(intent)}&scope=${encodeURIComponent(scope)}`, {method: 'DELETE'});
+  loadKnowledgeManagement();
+}
+
+// 加载统计
+async function loadStats() {
+  try {
+    const [code, kg, verify] = await Promise.all([
+      fetch(API_BASE + '/api/code-rag/count').then(r => r.json()),
+      fetch(API_BASE + '/api/kg/stats').then(r => r.json()),
+      fetch(API_BASE + '/api/verify/stats').then(r => r.json())
+    ]);
+    document.getElementById('stats').textContent = 
+      `向量库: ${code.count} | 图谱: ${kg.nodes}节点/${kg.edges}边 | 符号表: ${verify.methods}方法`;
+  } catch(e) {
+    document.getElementById('stats').textContent = '统计加载失败';
+  }
+}
+loadStats();
+initTracePanel();
+loadTrace();
+
+function fillQuestion(q) {
+  document.getElementById('input').value = q;
+  document.getElementById('input').focus();
+}
+
+function addMsg(role, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.innerHTML = `<div class="msg-bubble">${html}</div>`;
+  document.getElementById('messages').appendChild(div);
+  document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+  return div;
+}
+
+function escapeHtml(s) {
+  return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
+}
+
+function escapeAttr(s) {
+  return escapeHtml(String(s || '')).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function renderStage(stage, detail) {
+  const labels = {
+    ENTRY_CANDIDATES: '入口候选',
+    FACTS_REQUIRED: '等待补充数据',
+    FACTS_PARSED: '资料已解析',
+    PATH_CANDIDATES: '路径候选',
+    PATH_SELECTED: '路径已确定',
+    LLM_ANALYZING: 'LLM 分析中',
+    ANSWERED: '已完成'
+  };
+  return '<div style="font-size:12px;color:#1a73e8;margin-bottom:8px;">状态: <code>' +
+    escapeHtml(stage) + '</code> ' + escapeHtml(labels[stage] || '') +
+    (detail ? ' - ' + escapeHtml(detail) : '') + '</div>';
+}
+
+function renderRouteStatus(data, fallbackStage, fallbackDetail) {
+  const messages = data && data.statusMessages ? data.statusMessages : [];
+  if (!messages.length) {
+    return renderStage(fallbackStage, fallbackDetail);
+  }
+  let html = '<div style="font-size:12px;color:#1a73e8;margin-bottom:8px;">';
+  messages.forEach((msg, i) => {
+    html += '<div>' + (i === 0 ? '' : '↳ ') + escapeHtml(msg) + '</div>';
+  });
+  if (data.route && data.route.confidence) {
+    html += '<div style="color:#666;">置信度: ' + Math.round(data.route.confidence * 100) + '%</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+async function send() {
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+  
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+
+  try {
+    addMsg('user', escapeHtml(text));
+    input.value = '';
+
+    const loadingDiv = addMsg('bot', '<span class="loading"></span> 思考中...');
+
+    if (currentMode === 'chat') {
+      await handleChat(text, loadingDiv, null);
+    }
+  } catch(e) {
+    addMsg('bot', '❌ 错误: ' + escapeHtml(e.message));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleChat(text, loadingDiv, selectedCapability) {
+  // Phase 1: 查找入口方法
+  loadingDiv.querySelector('.msg-bubble').innerHTML = '<span class="loading"></span> 正在理解问题方向...';
+  initTracePanel();
+
+  const data = await fetchJson(API_BASE + '/api/analyze/entry-points', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      text: text,
+      conversationId: currentConversationId,
+      selectedCapability: selectedCapability
+    })
+  });
+  if (data.conversationId) {
+    currentConversationId = data.conversationId;
+    localStorage.setItem('analysisConversationId', currentConversationId);
+  }
+  await loadTrace();
+
+  window.currentQuestion = text;
+
+  if (!data.entryPoints || data.entryPoints.length === 0) {
+    loadingDiv.querySelector('.msg-bubble').innerHTML = renderNoEntryPointResponse(data);
+    return;
+  }
+
+  let html = renderRouteStatus(data, 'ENTRY_CANDIDATES', '请先确认入口或补充资料') + '<strong>🔍 ' + escapeHtml(data.summary) + '</strong><br><br>';
+  if (data.sharedUnknownFacts && data.sharedUnknownFacts.length) {
+    currentUnknownFacts = data.sharedUnknownFacts;
+    html += '<div style="font-size:12px;color:#666;margin-bottom:8px;">这些数据可能帮助缩小入口范围：</div>';
+    html += renderUnknownFacts(data.sharedUnknownFacts);
+  }
+  html += '<div style="font-size:12px;color:#666;margin-bottom:10px;">如果你已经有本次请求入参、日志、curl 或 JSON，可以先粘贴到下一步的待确认数据区，用来缩小入口和代码路径。</div>';
+  html += '请选择要分析的入口方法：<br><br>';
+
+  data.entryPoints.forEach((ep, i) => {
+    const shortLabel = ep.shortLabel || ep.methodLabel;
+    const typeIcon = ep.entryPointType === 'HTTP接口' ? '🌐' : ep.entryPointType === '入口方法' ? '🚀' : '📎';
+    html += `<div style="padding:10px 12px;margin:6px 0;border:1px solid #ddd;border-radius:8px;cursor:pointer;" onclick="analyzeEntryPoint('${escapeHtml(ep.methodLabel)}')">`;
+    // 主标题：endpoint 或 业务描述
+    let mainTitle = '';
+    if (ep.endpoint) mainTitle = ep.endpoint;
+    else if (ep.title) mainTitle = ep.title;
+    else mainTitle = shortLabel;
+    html += `<strong>${typeIcon} ${i+1}. ${escapeHtml(mainTitle)}</strong>`;
+    // 副标题：方法名
+    if (ep.endpoint || ep.title) {
+      html += `<br><span style="color:#666;font-size:12px;">方法: <code>${escapeHtml(shortLabel)}</code></span>`;
+    }
+    if (ep.title && ep.endpoint) {
+      html += `<br><span style="color:#1a73e8;font-size:12px;">业务: ${escapeHtml(ep.title)}</span>`;
+    }
+    html += `<br><span style="color:#999;font-size:11px;">来源: ${escapeHtml(ep.source||'')}`;
+    if (ep.hops > 0) html += ` | 距离: ${ep.hops}跳`;
+    html += '</span>';
+    if (ep.callChain && ep.callChain.length > 1) {
+      html += '<br><span style="color:#666;font-size:11px;">调用链: ' + ep.callChain.map(m => escapeHtml(m.split('#')[0].split('.').pop() + '#' + (m.split('#')[1]||'').split('(')[0])).join(' → ') + '</span>';
+    }
+    html += '</div>';
+  });
+
+  loadingDiv.querySelector('.msg-bubble').innerHTML = html;
+}
+
+function renderNoEntryPointResponse(data) {
+  let html = renderRouteStatus(data, 'ENTRY_CANDIDATES', '请先确认分析方向');
+  if (data.summary) {
+    html += '<strong>' + escapeHtml(data.summary).replace(/\n/g, '<br>') + '</strong><br><br>';
+  }
+  if (data.route && (data.route.nextAction === 'ask_capability_confirmation' || data.route.needsCapabilityConfirmation)) {
+    html += renderCapabilityOptions(data.route);
+    return html;
+  }
+  if (data.route && data.route.clarificationQuestions && data.route.clarificationQuestions.length) {
+    html += '<div class="refs"><div class="ref-section"><div class="ref-title">需要补充</div>';
+    data.route.clarificationQuestions.forEach(q => {
+      html += '<div class="ref-item">' + escapeHtml(q) + '</div>';
+    });
+    html += '</div></div>';
+  }
+  return html || '未找到相关结果。请尝试补充业务域、接口、方法、入参或日志。';
+}
+
+function renderCapabilityOptions(route) {
+  const options = route.capabilityOptions || [];
+  let html = '<div class="refs"><div class="ref-section"><div class="ref-title">请选择功能方向</div>';
+  if (!options.length) {
+    html += '<button class="suggest" onclick="confirmCapability(\'incident_diagnosis\', \'线上问题排查\')">线上问题排查</button>';
+    html += '<button class="suggest" onclick="confirmCapability(\'requirement_assessment\', \'需求分析/需求评估\')">需求分析/需求评估</button>';
+    html += '<button class="suggest" onclick="confirmCapability(\'code_understanding\', \'代码理解\')">代码理解</button>';
+    html += '<button class="suggest" onclick="confirmCapability(\'inventory\', \'接口/配置/表盘点\')">接口/配置/表盘点</button>';
+    html += '<button class="suggest" onclick="confirmCapability(\'impact_analysis\', \'影响面分析\')">影响面分析</button>';
+    html += '<button class="suggest" onclick="confirmCapability(\'knowledge_management\', \'知识库/系统管理\')">知识库/系统管理</button>';
+  } else {
+    options.forEach(opt => {
+      const label = opt.label || opt.capability;
+      const confidence = opt.confidence ? ' ' + Math.round(opt.confidence * 100) + '%' : '';
+      html += '<button class="suggest" onclick="confirmCapability(\'' + escapeAttr(opt.capability) + '\', \'' + escapeAttr(label) + '\')">';
+      html += escapeHtml(label) + confidence;
+      html += '</button>';
+      if (opt.reason) {
+        html += '<div style="font-size:11px;color:#777;margin:4px 0 8px;">' + escapeHtml(opt.reason) + '</div>';
+      }
+    });
+  }
+  html += '</div></div>';
+  return html;
+}
+
+async function confirmCapability(capability, label) {
+  if (!window.currentQuestion) return;
+  addMsg('user', '选择功能方向: <code>' + escapeHtml(label || capability) + '</code>');
+  const loadingDiv = addMsg('bot', '<span class="loading"></span> 已确认方向，继续分析...');
+  await handleChat(window.currentQuestion, loadingDiv, capability);
+}
+
+async function analyzeEntryPoint(methodLabel, pathId) {
+  window.currentMethodLabel = methodLabel;
+  currentPathId = pathId || null;
+  const shortName = methodLabel.split('#')[0].split('.').pop() + '#' + (methodLabel.split('#')[1]||'').split('(')[0];
+  addMsg('user', '选择: <code>' + escapeHtml(shortName) + '</code>');
+  const botDiv = addMsg('bot', '<div id="stepLog" style="font-size:13px;line-height:2;"></div>');
+
+  const stepLog = botDiv.querySelector('#stepLog');
+  initTracePanel();
+  let traceTimer = null;
+
+  try {
+    // 用 SSE 流式接收步骤日志
+    const response = await fetch(API_BASE + '/api/analyze/deep-stream', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        methodLabel: methodLabel,
+        question: window.currentQuestion,
+        conversationId: currentConversationId,
+        pathId: currentPathId
+      })
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${API_BASE + '/api/analyze/deep-stream'}`);
+    }
+    traceTimer = setInterval(loadTrace, 1600);
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult = null;
+    let streamingAnalysis = '';
+    let streamingDiv = null;
+
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+
+      // 解析 SSE data: 行
+      const lines = buffer.split('\n');
+      buffer = lines.pop();  // 保留最后不完整的行
+
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.substring(5).replace(/^ /, '');
+
+        if (data.startsWith('[RESULT]')) {
+          finalResult = JSON.parse(data.substring(8));
+          if (finalResult.conversationId) {
+            currentConversationId = finalResult.conversationId;
+            localStorage.setItem('analysisConversationId', currentConversationId);
+          }
+          await loadTrace();
+        } else if (data.startsWith('[ERROR]')) {
+          stepLog.innerHTML += '<div style="color:red;">❌ ' + escapeHtml(data.substring(7)) + '</div>';
+          await loadTrace();
+        } else if (data.startsWith('[TOKEN]')) {
+          streamingAnalysis += data.substring(7);
+          if (!streamingDiv) {
+            streamingDiv = document.createElement('div');
+            streamingDiv.style.cssText = 'margin-top:8px;color:#333;line-height:1.6;white-space:normal;';
+            stepLog.appendChild(streamingDiv);
+          }
+          streamingDiv.innerHTML = escapeHtml(streamingAnalysis).replace(/\n/g, '<br>');
+        } else {
+          // 步骤日志
+          const color = data.startsWith('✅') ? '#34a853' : data.startsWith('❌') ? '#ea4335' : '#666';
+          stepLog.innerHTML += '<div style="color:' + color + ';">' + escapeHtml(data) + '</div>';
+        }
+        stepLog.parentElement.scrollTop = 999999;
+      }
+    }
+
+    // 渲染最终结果
+    if (finalResult) {
+      let html = stepLog.innerHTML + '<hr style="margin:8px 0;border:none;border-top:1px solid #eee;">';
+        html += escapeHtml(finalResult.analysis || '分析失败').replace(/\n/g, '<br>');
+
+      if (finalResult.unknownFacts && finalResult.unknownFacts.length) {
+        currentUnknownFacts = finalResult.unknownFacts;
+        html += renderStage('FACTS_REQUIRED', '请确认会影响路径的数据');
+        html += renderUnknownFacts(finalResult.unknownFacts);
+      }
+
+      if (finalResult.pathCandidates && finalResult.pathCandidates.length) {
+        html += renderStage('PATH_CANDIDATES', '可根据入参自动选择或手动选择');
+        html += renderPathCandidates(finalResult.pathCandidates, finalResult.methodLabel);
+      }
+
+      // 关联关系
+      if (finalResult.relations) {
+        const r = finalResult.relations;
+        if (r.tables && r.tables.length || r.configs && r.configs.length || r.redisOps && r.redisOps.length || r.externalApis && r.externalApis.length) {
+          html += '<div class="refs"><div class="ref-section"><div class="ref-title">🔗 关联关系</div>';
+          if (r.tables && r.tables.length) {
+            html += '<div class="ref-item"><strong>数据库表:</strong> ' + r.tables.map(t => '<code>'+escapeHtml(t)+'</code>').join(' ') + '</div>';
+          }
+          if (r.configs && r.configs.length) {
+            html += '<div class="ref-item"><strong>配置项:</strong> ' + r.configs.map(c => '<code>'+escapeHtml(c)+'</code>').join(' ') + '</div>';
+          }
+          if (r.redisOps && r.redisOps.length) {
+            html += '<div class="ref-item"><strong>Redis:</strong> ' + r.redisOps.map(r => '<code>'+escapeHtml(r)+'</code>').join(' ') + '</div>';
+          }
+          if (r.externalApis && r.externalApis.length) {
+            html += '<div class="ref-item"><strong>外部调用:</strong> ' + r.externalApis.map(e => '<code>'+escapeHtml(e)+'</code>').join(' ') + '</div>';
+          }
+          html += '</div></div>';
+        }
+      }
+
+      // 调用链
+      if (finalResult.callChain && finalResult.callChain.length > 0) {
+        html += '<div class="refs"><div class="ref-section"><div class="ref-title">🔗 调用链 (' + finalResult.callChain.length + ' 个方法)</div>';
+        html += '<div style="font-size:11px;color:#666;max-height:200px;overflow-y:auto;">';
+        finalResult.callChain.slice(0, 30).forEach(node => {
+          const indent = '  '.repeat(node.depth || 0);
+          html += '<div>' + indent + escapeHtml(node.shortLabel || node.methodLabel) + (node.line ? ' (行:'+node.line+')' : '') + '</div>';
+        });
+        if (finalResult.callChain.length > 30) {
+          html += '<div style="color:#999;">... 还有 ' + (finalResult.callChain.length - 30) + ' 个方法</div>';
+        }
+        html += '</div></div></div>';
+      }
+
+      botDiv.querySelector('.msg-bubble').innerHTML = html;
+    }
+    await loadTrace();
+  } catch(e) {
+    botDiv.querySelector('.msg-bubble').innerHTML = '❌ 分析失败: ' + escapeHtml(e.message);
+    await loadTrace();
+  } finally {
+    if (traceTimer) clearInterval(traceTimer);
+  }
+}
+
+function renderUnknownFacts(facts) {
+  let html = '<div class="refs"><div class="ref-section"><div class="ref-title">待确认数据</div>';
+  html += '<div style="font-size:12px;color:#666;margin-bottom:8px;">请粘贴本次请求入参、日志、curl、JSON 报文或配置片段。系统会先解析成可编辑条件，再由你确认。</div>';
+  html += '<textarea id="materialInput" placeholder="例如：JSON 入参、日志片段、curl、中文描述都可以" style="width:100%;min-height:78px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:12px;font-family:inherit;"></textarea>';
+  html += '<div style="margin-top:8px;"><button class="btn btn-primary" style="font-size:12px;padding:6px 12px;" onclick="parseAndRenderFacts()">解析资料</button></div>';
+  html += '<div id="parsedFactsPanel"></div>';
+  html += '<div style="font-size:12px;color:#666;margin:12px 0 8px;">也可以直接手工填写：</div>';
+  facts.forEach((fact, i) => {
+    html += '<div style="margin:8px 0;padding:8px;border:1px solid #eee;border-radius:6px;">';
+    html += '<div><strong>' + escapeHtml(fact.label || fact.factKey) + '</strong></div>';
+    html += '<div style="font-size:11px;color:#666;">影响: ' + escapeHtml(fact.reason || '') + '</div>';
+    html += '<input id="factInput_' + i + '" placeholder="' + escapeAttr(fact.example || fact.factKey) + '" style="width:100%;margin-top:6px;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:12px;">';
+    html += '</div>';
+  });
+  html += '<button class="btn btn-primary" style="font-size:12px;padding:6px 12px;" onclick="submitFacts()">提交可提供的数据</button>';
+  html += '</div></div>';
+  return html;
+}
+
+function renderParsedFacts(parsedFacts, missingFacts) {
+  currentParsedFacts = parsedFacts || [];
+  let html = '<div style="margin-top:12px;padding:10px;border:1px solid #dfe5f2;border-radius:6px;background:#f8fbff;">';
+  html += '<div style="font-weight:600;color:#1a73e8;margin-bottom:8px;">已识别分析条件</div>';
+  if (!currentParsedFacts.length) {
+    html += '<div style="font-size:12px;color:#666;">暂未识别到可用条件，可以继续补充资料或手工填写。</div>';
+  }
+  currentParsedFacts.forEach((fact, i) => {
+    html += '<div style="display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,1fr) auto;gap:8px;align-items:center;margin:6px 0;">';
+    html += '<div style="font-size:12px;"><strong>' + escapeHtml(fact.displayName || fact.factKey) + '</strong><br><span style="color:#999;">置信度 ' + Math.round((fact.confidence || 0) * 100) + '%</span></div>';
+    html += '<div contenteditable="true" data-fact-key="' + escapeAttr(fact.factKey) + '" style="min-height:28px;padding:5px 7px;border:1px solid #ddd;border-radius:4px;background:white;font-size:12px;">' + escapeHtml(fact.value || '') + '</div>';
+    html += '<div style="font-size:11px;color:#999;">' + escapeHtml(fact.sourceText || '') + '</div>';
+    html += '</div>';
+  });
+  if (missingFacts && missingFacts.length) {
+    html += '<div style="margin-top:10px;font-size:12px;color:#666;">未识别到：</div>';
+    missingFacts.forEach(fact => {
+      html += renderMissingFact(fact);
+    });
+  }
+  html += '<div style="margin-top:10px;"><button class="btn btn-primary" style="font-size:12px;padding:6px 12px;" onclick="submitParsedFacts()">确认并提交识别条件</button></div>';
+  html += '</div>';
+  return html;
+}
+
+function renderMissingFact(fact) {
+  let html = '<div style="font-size:12px;color:#777;margin:6px 0;padding:7px;border-left:3px solid #fbbc04;background:#fffdf4;">';
+  html += '<div><strong>' + escapeHtml(fact.label || fact.factKey) + '</strong></div>';
+  if (fact.reason) {
+    html += '<div style="color:#666;">影响: ' + escapeHtml(fact.reason) + '</div>';
+  }
+  if (fact.example) {
+    html += '<div style="color:#999;">示例: ' + escapeHtml(fact.example) + '</div>';
+  }
+  if (fact.source) {
+    html += '<div style="color:#aaa;">来源: ' + escapeHtml(fact.source) + '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+async function parseAndRenderFacts() {
+  const input = document.getElementById('materialInput');
+  const panel = document.getElementById('parsedFactsPanel');
+  if (!input || !panel) return;
+  panel.innerHTML = '<div style="font-size:12px;color:#666;margin-top:8px;"><span class="loading"></span> 正在解析资料...</div>';
+  try {
+    const result = await parseMaterialFacts(input.value || '');
+    panel.innerHTML = renderParsedFacts(result.parsedFacts || [], result.missingFacts || []);
+    await loadTrace();
+  } catch (e) {
+    panel.innerHTML = '<div style="font-size:12px;color:#ea4335;margin-top:8px;">解析失败: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+
+async function submitParsedFacts() {
+  const facts = {};
+  document.querySelectorAll('[data-fact-key]').forEach(el => {
+    const key = el.getAttribute('data-fact-key');
+    const value = el.textContent.trim();
+    if (key && value) {
+      facts[key] = value;
+    }
+  });
+  await continueAfterFactSubmission(facts);
+}
+
+function renderPathCandidates(paths, methodLabel) {
+  currentPathCandidates = paths || [];
+  let html = '<div class="refs"><div class="ref-section"><div class="ref-title">候选路径</div>';
+  html += '<div style="font-size:12px;color:#666;margin-bottom:8px;">如果暂时没有更多入参，可以先选择一条路径分析。</div>';
+  paths.forEach(path => {
+    html += '<button class="suggest" onclick="analyzePath(\'' + escapeAttr(path.pathId) + '\',\'' + escapeAttr(methodLabel) + '\')">';
+    html += escapeHtml(path.label || path.pathId);
+    if (path.assumption) html += ' | ' + escapeHtml(path.assumption);
+    html += '</button>';
+  });
+  html += '</div></div>';
+  return html;
+}
+
+async function submitFacts() {
+  const facts = {};
+  currentUnknownFacts.forEach((fact, i) => {
+    const input = document.getElementById('factInput_' + i);
+    if (input && input.value.trim()) {
+      facts[fact.factKey] = input.value.trim();
+    }
+  });
+  await continueAfterFactSubmission(facts);
+}
+
+function analyzePath(pathId, methodLabel) {
+  analyzeEntryPoint(methodLabel || window.currentMethodLabel, pathId);
+}
+
+async function continueAfterFactSubmission(facts) {
+  const data = await resolveNext(facts);
+  await loadTrace();
+  switch (data.nextAction) {
+    case 'PATH_SELECTED':
+      addMsg('bot', renderStage('PATH_SELECTED', data.selectedPathId || '') + escapeHtml(data.message || '已匹配路径，开始继续分析。'));
+      if (data.selectedPathId && window.currentMethodLabel) {
+        analyzePath(data.selectedPathId, window.currentMethodLabel);
+      }
+      break;
+    case 'PATH_CANDIDATES':
+      addMsg('bot', renderStage('PATH_CANDIDATES') + escapeHtml(data.message || '已记录条件，但还不能唯一确定路径。') + renderPathCandidates(data.pathCandidates || currentPathCandidates, window.currentMethodLabel));
+      break;
+    case 'FACTS_REQUIRED':
+      currentUnknownFacts = data.missingFacts || currentUnknownFacts;
+      addMsg('bot', renderStage('FACTS_REQUIRED') + escapeHtml(data.message || '仍有关键条件未确认。') + renderUnknownFacts(currentUnknownFacts));
+      break;
+    case 'LLM_ANALYZE':
+      addMsg('bot', renderStage('LLM_ANALYZING') + escapeHtml(data.message || '已记录条件，开始继续分析。'));
+      if (window.currentMethodLabel) {
+        analyzeEntryPoint(window.currentMethodLabel, currentPathId);
+      }
+      break;
+    default:
+      addMsg('bot', escapeHtml(data.message || '已记录补充条件'));
+  }
+}
+
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/jira_tech_support?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
-    password: ${DB_PASSWORD:root}
+    password: ${DB_PASSWORD:wenmin525799}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -18,7 +18,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        dialect.storage_engine: innodb
 
 jwt:
   secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentPleaseChangeInProduction}
@@ -34,6 +35,39 @@ local-code:
   file-extensions: [java, xml, yml, properties, json]
   auto-refresh: true
   refresh-interval: 3600
+
+# 向量数据库配置 (Qdrant 本地启动)
+qdrant:
+  host: ${QDRANT_HOST:localhost}
+  port: ${QDRANT_PORT:6333}
+  grpc-port: ${QDRANT_GRPC_PORT:6334}
+  collection-name: ${QDRANT_COLLECTION:code_elements}
+  vector-size: 1024
+
+# 代码索引文件路径 (IDEA 导出的 JSON)
+code-index:
+  code-index-path: ${CODE_INDEX_PATH:/Users/wenmin/Documents/ideaProj/avd_new/code_index.json}
+  knowledge-graph-path: ${KNOWLEDGE_GRAPH_PATH:/Users/wenmin/Documents/ideaProj/avd_new/knowledge_graph.json}
+  system-index-path: ${SYSTEM_INDEX_PATH:/Users/wenmin/Documents/ideaProj/avd_new/system_index.json}
+  semantic-documents-path: ${SEMANTIC_DOCS_PATH:/Users/wenmin/Documents/ideaProj/avd_new/.ai-knowledge/semantic_documents.json}
+  intent-dict-path: ${INTENT_DICT_PATH:/Users/wenmin/Documents/ideaProj/avd_new/intent_dict.json}
+  max-chunk-size: 800
+
+# 知识图谱配置 (Neo4j)
+neo4j:
+  uri: ${NEO4J_URI:bolt://localhost:7687}
+  username: ${NEO4J_USERNAME:neo4j}
+  password: ${NEO4J_PASSWORD:neo4j123}
+
+# AI 模型配置 (公司自建 OpenAI 兼容服务)
+ai:
+  dashscope:
+    base-url: ${AI_BASE_URL:https://openai.tuniu.com}
+    api-key: ${AI_API_KEY:sk-RgmDBXczEBbHLJsN4hKpSg}
+    chat-model: ${AI_CHAT_MODEL:deepseek-v4-flash}
+    embedding-model: ${AI_EMBEDDING_MODEL:bge-large-zh-v1.5}
+    embedding-dimension: 1024
+    timeout-seconds: 300
 
 logging:
   level:

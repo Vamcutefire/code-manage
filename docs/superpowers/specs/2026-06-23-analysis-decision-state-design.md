@@ -18,14 +18,14 @@ metadata:
 2. 代码分支没有被显式建模，容易让 LLM 在多条路径中猜。
 3. 上下文过大时，LLM 可能忽略关键路径或关键方法。
 
-新的目标是把系统改成“对话式路径收敛器”：先识别系统，再识别入口和分支条件，遇到未知数据先问用户，能够确定路径时只分析该路径，不能确定时记录多条候选路径并一次只选择一条给 LLM。
+新的目标是把系统改成“对话式路径收敛器”：先识别系统，再识别入口和分支条件，然后批量收集会影响路径和结论的未知数据，一次性给用户确认。用户能提供多少就吸收多少，无法提供的数据被记录为缺失事实。能够确定路径时只分析该路径，不能确定时记录多条候选路径并一次只选择一条给 LLM。
 
 ## 核心原则
 
 1. Qdrant/语义匹配只用于初始定位，不用于已确定链路上的源码获取。
 2. 知识图谱负责确定调用链和上下游关系。
 3. code_index 或源码文件负责按 methodLabel 精确获取源码片段。
-4. 遇到分支条件、配置项、入参字段、Redis/DB/外部接口数据等未知信息时，先进入对话确认。
+4. 遇到分支条件、配置项、入参字段、Redis/DB/外部接口数据等未知信息时，先进入批量未知数据收集，而不是边分析边零散追问。
 5. 如果用户无法提供数据，系统记录多路径选项，不把所有路径一次性塞给 LLM。
 6. LLM 每次只分析一个“已裁剪路径包”，并明确该路径的假设条件和缺失数据。
 
@@ -38,7 +38,8 @@ metadata:
   -> 用户选择入口或系统自动选最高置信入口
   -> 图谱展开近端调用链
   -> 识别分支条件和未知数据
-  -> 向用户确认关键条件
+  -> 批量向用户展示需要确认的数据
+  -> 用户补充能提供的数据，系统记录其余缺失数据
   -> 生成一条或多条候选路径
   -> 每次选择一条路径构建 LLM 上下文
   -> LLM 输出该路径分析
@@ -86,6 +87,43 @@ if (request.isOn(AvOption.combineWithFlt)) {
 - false 路径：`AvApi#query -> AvFacadeService#av`
 - 状态：unknown / true / false / user_unavailable
 
+### Unknown Fact Batch
+
+系统在进入路径候选生成前，先汇总当前入口近端调用链里会影响分析的未知数据，形成一个批量确认清单。清单不只包含分支条件，也包含后续结论可能依赖的数据来源。
+
+每个未知数据项记录：
+
+- `factKey`: 结构化键，例如 `request.options.combineWithFlt`。
+- `label`: 用户可读名称，例如 `请求 options 是否包含 combineWithFlt`。
+- `source`: 来源类型，例如 request / config / redis / database / external-api。
+- `reason`: 为什么需要它，例如 `决定 AvApi#query 走组合航班路径还是普通 AV 路径`。
+- `example`: 用户可以提供的数据格式。
+- `status`: unknown / provided / unavailable。
+- `value`: 用户提供后的值。
+
+示例批量清单：
+
+```text
+我需要先确认这些数据，能提供多少填多少：
+1. request.options 是否包含 combineWithFlt
+   影响：决定是否进入 CombineWithFltService.av
+   示例：combineWithFlt=true/false
+
+2. request.systemId
+   影响：影响实时查询权限、变价开关、配置判断
+   示例：systemId=123
+
+3. request.sysCode
+   影响：影响实时查询权限和系统来源判断
+   示例：sysCode=APP
+
+4. 当前查询是否只读缓存/readCacheOnly
+   影响：决定缓存无数据时是否会走实时查询
+   示例：readCacheOnly=true/false
+```
+
+用户没有提供的数据不会阻塞分析，会被记录为 unavailable 或 unknown，并进入路径假设和缺失数据清单。
+
 ### Path Candidate
 
 每条路径是一个可单独分析的上下文单元：
@@ -117,12 +155,17 @@ LLM 输入只使用一个 `PathCandidate`，而不是全部候选路径。
 
 ### 分支确认
 
-遇到无法判断的关键分支时，系统先问用户。
+遇到无法判断的关键分支时，系统优先把它放进 Unknown Fact Batch，和其他入参、配置、Redis、DB、外部接口数据一起给用户确认。只有当用户补充后仍发现某个分支无法裁剪，才进行二次追问。
 
 示例：
 
 ```text
-这个接口在 AvApi#query 中有一个关键分支：
+我先发现这些会影响路径的数据：
+1. request.isOn(AvOption.combineWithFlt)
+2. request.systemId
+3. request.sysCode
+
+其中 AvApi#query 中有一个关键分支：
 request.isOn(AvOption.combineWithFlt)
 
 请确认这次请求 options 是否包含 combineWithFlt。
@@ -131,7 +174,7 @@ request.isOn(AvOption.combineWithFlt)
 
 ### 用户无法提供数据
 
-如果用户没有入参、配置、Redis 或 DB 数据，系统不阻塞整个分析，而是记录路径假设：
+如果用户没有入参、配置、Redis 或 DB 数据，系统不阻塞整个分析，而是把每个无法提供的数据记录为缺失事实，再记录路径假设：
 
 ```text
 已记录未知条件：combineWithFlt 未确认。
@@ -200,7 +243,7 @@ LLM 上下文只包含：
 - 源码按 methodLabel 从 code_index 精确读取。
 - 移除已确定路径上的 Qdrant 代码片段匹配依赖。
 
-### 第三阶段：分支识别和追问
+### 第三阶段：分支识别和批量确认
 
 - 识别常见分支：
   - `request.isOn(AvOption.xxx)`
@@ -208,6 +251,8 @@ LLM 上下文只包含：
   - `if (CollectionUtils.isEmpty(...))`
   - `if (result == null)`
 - 把分支条件转成用户可理解的问题。
+- 汇总分支条件、入参字段、配置项、Redis/DB/外部接口依赖，形成 Unknown Fact Batch。
+- 用户一次性补充可提供的数据；未提供的数据进入缺失事实清单。
 
 ### 第四阶段：路径候选和单路径 LLM
 
@@ -219,11 +264,12 @@ LLM 上下文只包含：
 
 1. 对“余位查询接口无数据返回”能先识别 `ats-avd` 和 `AvApi#query`。
 2. 能识别 `request.isOn(AvOption.combineWithFlt)` 是分支条件。
-3. 用户提供 `combineWithFlt=true` 时，只分析 `AvApi#query -> CombineWithFltService#av -> AvFacadeService#av` 相关路径。
-4. 用户提供 `combineWithFlt=false` 时，只分析 `AvApi#query -> AvFacadeService#av` 相关路径。
-5. 用户不提供入参时，系统记录两条路径候选，并默认只给 LLM 一条路径。
-6. `AvFacadeService#av` 和 `AvQueryService#avFromCache` 的源码片段必须通过 methodLabel 精确获取。
-7. LLM 输入中不包含无关系统、无关路径和全量聊天历史。
+3. 在进入路径分析前，系统能一次性列出 `combineWithFlt`、`systemId`、`sysCode`、缓存/实时查询相关开关等未知数据项。
+4. 用户提供 `combineWithFlt=true` 时，只分析 `AvApi#query -> CombineWithFltService#av -> AvFacadeService#av` 相关路径。
+5. 用户提供 `combineWithFlt=false` 时，只分析 `AvApi#query -> AvFacadeService#av` 相关路径。
+6. 用户不提供入参时，系统记录两条路径候选，并默认只给 LLM 一条路径。
+7. `AvFacadeService#av` 和 `AvQueryService#avFromCache` 的源码片段必须通过 methodLabel 精确获取。
+8. LLM 输入中不包含无关系统、无关路径和全量聊天历史。
 
 ## 风险和约束
 

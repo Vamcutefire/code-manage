@@ -36,3 +36,19 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Gradle (idea-code-index-exporter) ###
+.gradle/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+
+### IntelliJ Platform SDK cache ###
+.intellijPlatform/
+
+### IDE config ###
+.idea/
+
+### Runtime artifacts ###
+app.log
+ingest_result.json
+kg_result.json

@@ -1,0 +1,21 @@
+<idea-plugin>
+  <id>com.codex.code-index-exporter</id>
+  <name>Code Index Exporter</name>
+  <vendor email="codex@example.local">Codex</vendor>
+
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.java</depends>
+
+  <description>
+    Exports Java PSI facts from the opened IntelliJ IDEA project to code_index.json.
+  </description>
+
+  <actions>
+    <action id="CodeIndexExporter.Export"
+            class="com.codex.codeindex.ExportCodeIndexAction"
+            text="Export Code Index"
+            description="Export Java code facts to code_index.json">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

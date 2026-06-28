@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System Index Viewer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #1f2937;
+      --muted: #64748b;
+      --line: #d8dee8;
+      --accent: #176b87;
+      --accent-soft: #e3f3f7;
+      --warn: #a65000;
+      --green: #18794e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    header {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 650; }
+    input[type="file"], input[type="search"], select {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--text);
+    }
+    main { padding: 18px 20px 28px; }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .meta-item {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .meta-item b {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .meta-item span {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1.1;
+      color: var(--accent);
+    }
+    .metric span { color: var(--muted); }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin: 12px 0;
+      flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 14px 0 10px;
+    }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 11px;
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 14px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .panel h2 {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 15px;
+      border-bottom: 1px solid var(--line);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #eef1f5;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #fafbfc;
+    }
+    tr:hover td { background: #f8fbfd; }
+    .pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 7px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .detail {
+      padding: 12px;
+      min-height: 260px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: #334155;
+    }
+    .empty {
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .graph {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      padding: 12px;
+    }
+    .node {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 7px;
+      padding: 10px;
+      background: #fff;
+    }
+    .node b { display: block; margin-bottom: 4px; }
+    .node small { color: var(--muted); overflow-wrap: anywhere; }
+    .impact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; padding: 12px; }
+    .impact-card { border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; }
+    .impact-card h3 { margin: 0; padding: 9px 10px; font-size: 14px; border-bottom: 1px solid var(--line); }
+    .impact-card ul { list-style: none; margin: 0; padding: 8px 10px; max-height: 260px; overflow: auto; }
+    .impact-card li { padding: 6px 0; border-bottom: 1px solid #eef1f5; overflow-wrap: anywhere; }
+    .impact-card li:last-child { border-bottom: 0; }
+    .status-line { color: var(--muted); margin: 0 0 10px; }
+    .tree { padding: 12px; }
+    .tree details { border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-bottom: 10px; overflow: hidden; }
+    .tree summary { cursor: pointer; padding: 10px 12px; font-weight: 650; background: #fafbfc; }
+    .tree-body { padding: 10px 12px; }
+    .bucket { margin: 8px 0; }
+    .bucket b { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+    .bucket ul { margin: 0; padding-left: 18px; }
+    .bucket li { margin: 3px 0; overflow-wrap: anywhere; }
+    .bucket summary { padding: 7px 9px; font-weight: 650; background: #fff; color: var(--muted); }
+    .tree-actions { display: flex; gap: 8px; margin: 8px 0 12px; }
+    .unknown { color: var(--warn); }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+      header { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>System Index Viewer</h1>
+    <input id="file" type="file" accept="application/json,.json" multiple>
+  </header>
+  <main>
+    <section id="intro" class="panel">
+      <div class="empty">同时选择业务项目根目录下的 <b>code_index.json</b> 和 <b>system_index.json</b>，查看系统资产和全链路影响面。</div>
+    </section>
+    <section id="content" hidden>
+      <div id="metadata" class="meta"></div>
+      <div id="summary" class="summary"></div>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="搜索路径、类、方法、表、配置、URL；全链路页签中输入方法名或代码片段">
+        <select id="limit">
+          <option value="100">显示 100 条</option>
+          <option value="300">显示 300 条</option>
+          <option value="1000">显示 1000 条</option>
+        </select>
+      </div>
+      <div id="tabs" class="tabs"></div>
+      <div class="layout">
+        <section class="panel">
+          <h2 id="tableTitle">列表</h2>
+          <div id="table"></div>
+        </section>
+        <aside class="panel">
+          <h2>详情</h2>
+          <div id="detail" class="detail">点击一行查看详情。</div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="knowledge-graph-builder.js"></script>
+  <script src="system-index-analyzer.js"></script>
+  <script>
+    const state = { system: null, code: null, graph: null, tab: 'impact', search: '', limit: 100 };
+    const tabs = [
+      ['impact', '全链路分析'],
+      ['knowledgeGraph', '知识图谱'],
+      ['endpoints', '接口'],
+      ['externalApis', '外部调用'],
+      ['aopAdvices', 'AOP'],
+      ['tables', '表'],
+      ['mapperStatements', 'Mapper SQL'],
+      ['configKeys', '配置项'],
+      ['configFiles', '配置文件'],
+      ['databases', '数据库'],
+      ['dependencies', '依赖'],
+      ['graph', '关系总览']
+    ];
+
+    document.getElementById('file').addEventListener('change', async event => {
+      for (const file of event.target.files) {
+        const json = JSON.parse(await file.text());
+        if (Array.isArray(json.files)) {
+          state.code = json;
+        }
+        if (json.summary || Array.isArray(json.endpoints)) {
+          state.system = json;
+        }
+      }
+      state.graph = state.code && state.system ? KnowledgeGraphBuilder.buildKnowledgeGraph(state.code, state.system) : null;
+      if (!state.system && !state.code) return;
+      document.getElementById('intro').hidden = true;
+      document.getElementById('content').hidden = false;
+      render();
+    });
+    document.getElementById('search').addEventListener('input', event => {
+      state.search = event.target.value.trim().toLowerCase();
+      renderTable();
+    });
+    document.getElementById('limit').addEventListener('change', event => {
+      state.limit = Number(event.target.value);
+      renderTable();
+    });
+
+    function data() {
+      return state.system || state.code || {};
+    }
+
+    function render() {
+      renderMetadata();
+      renderSummary();
+      renderTabs();
+      renderTable();
+    }
+
+    function renderMetadata() {
+      const d = data();
+      const source = d.source || {};
+      const exported = d.export || {};
+      const items = [
+        ['项目', d.projectName || ''],
+        ['项目版本', source.projectVersion || ''],
+        ['Git 分支', source.gitBranch || ''],
+        ['Git Commit', source.gitShortCommit || source.gitCommit || ''],
+        ['工作区状态', source.gitDirty ? '有未提交修改' : '干净'],
+        ['导出时间', exported.exportedAt || ''],
+        ['加载状态', `${state.code ? 'code_index 已加载' : '缺 code_index'} / ${state.system ? 'system_index 已加载' : '缺 system_index'}`]
+      ];
+      document.getElementById('metadata').innerHTML = items.map(([label, value]) =>
+        `<div class="meta-item"><b>${escapeHtml(label)}</b><span>${escapeHtml(value)}</span></div>`
+      ).join('');
+    }
+
+    function renderSummary() {
+      const s = state.system?.summary || {};
+      const methodCount = state.code ? SystemIndexAnalyzer.flattenMethods(state.code).length : 0;
+      const items = [
+        ['方法', methodCount],
+        ['图谱节点', state.graph?.summary?.nodes],
+        ['图谱边', state.graph?.summary?.edges],
+        ['接口', s.endpoints],
+        ['外部调用', s.externalApis],
+        ['配置文件', s.configFiles],
+        ['配置项', s.configKeys],
+        ['数据库', s.databases],
+        ['表', s.tables],
+        ['Mapper SQL', s.mapperStatements],
+        ['依赖', s.dependencies],
+        ['AOP', s.aopAdvices]
+      ];
+      document.getElementById('summary').innerHTML = items.map(([label, value]) =>
+        `<div class="metric"><strong>${value ?? 0}</strong><span>${escapeHtml(label)}</span></div>`
+      ).join('');
+    }
+
+    function renderTabs() {
+      document.getElementById('tabs').innerHTML = tabs.map(([id, label]) =>
+        `<button class="${state.tab === id ? 'active' : ''}" data-tab="${id}">${escapeHtml(label)}</button>`
+      ).join('');
+      document.querySelectorAll('[data-tab]').forEach(button => {
+        button.addEventListener('click', () => {
+          state.tab = button.dataset.tab;
+          document.getElementById('detail').textContent = '点击一行查看详情。';
+          renderTabs();
+          renderTable();
+        });
+      });
+    }
+
+    function renderTable() {
+      if (state.tab === 'impact') return renderImpact();
+      if (state.tab === 'knowledgeGraph') return renderKnowledgeGraph();
+      if (state.tab === 'graph') return renderGraph();
+      const rows = filteredRows(state.system?.[state.tab] || []);
+      const visible = rows.slice(0, state.limit);
+      document.getElementById('tableTitle').textContent = `${tabLabel()} (${rows.length})`;
+      if (!visible.length) {
+        document.getElementById('table').innerHTML = '<div class="empty">没有匹配数据。</div>';
+        return;
+      }
+      const columns = columnsFor(state.tab);
+      document.getElementById('table').innerHTML = `<table><thead><tr>${columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead><tbody>${
+        visible.map((row, index) => `<tr data-row="${index}">${columns.map(c => `<td>${formatCell(row[c.key])}</td>`).join('')}</tr>`).join('')
+      }</tbody></table>`;
+      document.querySelectorAll('[data-row]').forEach(tr => {
+        tr.addEventListener('click', () => {
+          document.getElementById('detail').textContent = JSON.stringify(visible[Number(tr.dataset.row)], null, 2);
+        });
+      });
+    }
+
+    function renderImpact() {
+      document.getElementById('tableTitle').textContent = '全链路分析';
+      if (!state.code || !state.system) {
+        document.getElementById('table').innerHTML = '<div class="empty">请同时选择 code_index.json 和 system_index.json。</div>';
+        return;
+      }
+      if (!state.search) {
+        document.getElementById('table').innerHTML = '<div class="empty">输入方法名、类名、代码片段、URL、表名或配置 key。</div>';
+        return;
+      }
+      const result = SystemIndexAnalyzer.analyzeImpact(state.code, state.system, state.search);
+      document.getElementById('detail').textContent = JSON.stringify(result.stats, null, 2);
+      document.getElementById('table').innerHTML = `<p class="status-line">展开策略：完整下游链路 / 循环自动标注 / 上游 2 层辅助关联。右侧显示统计。</p>${renderHierarchy(result.hierarchy.project)}`;
+      bindTreeControls();
+    }
+
+    function renderKnowledgeGraph() {
+      document.getElementById('tableTitle').textContent = '知识图谱';
+      if (!state.graph) {
+        document.getElementById('table').innerHTML = '<div class="empty">请同时选择 code_index.json 和 system_index.json。</div>';
+        return;
+      }
+      const query = state.search;
+      const matchedNodes = query
+        ? state.graph.nodes.filter(node => JSON.stringify(node).toLowerCase().includes(query))
+        : state.graph.nodes;
+      const matchedIds = new Set(matchedNodes.map(node => node.id));
+      const relatedEdges = state.graph.edges.filter(edge => matchedIds.has(edge.from) || matchedIds.has(edge.to));
+      const visibleNodes = matchedNodes.slice(0, state.limit);
+      document.getElementById('detail').textContent = JSON.stringify({
+        summary: state.graph.summary,
+        matchedNodes: matchedNodes.length,
+        relatedEdges: relatedEdges.length
+      }, null, 2);
+      document.getElementById('table').innerHTML = `<div class="graph">${
+        Object.entries(state.graph.summary.nodesByType || {}).map(([type, count]) =>
+          `<div class="node"><b>${escapeHtml(type)}</b><small>${count} 个节点</small></div>`
+        ).join('')
+      }</div>
+      <table><thead><tr><th>节点类型</th><th>节点</th><th>相关边</th></tr></thead><tbody>${
+        visibleNodes.map(node => {
+          const edges = relatedEdges.filter(edge => edge.from === node.id || edge.to === node.id).slice(0, 8);
+          return `<tr><td>${escapeHtml(node.type)}</td><td>${escapeHtml(node.label || node.id)}</td><td>${
+            edges.map(edge => `<span class="pill">${escapeHtml(edge.type)}</span>`).join(' ')
+          }</td></tr>`;
+        }).join('')
+      }</tbody></table>`;
+    }
+
+    function renderHierarchy(project) {
+      return `<div class="tree">
+        <div class="tree-actions">
+          <button type="button" data-tree-action="expand">全部展开</button>
+          <button type="button" data-tree-action="collapse">全部收起</button>
+        </div>
+        <details open>
+          <summary>项目：${escapeHtml(project.name || '')}${project.version ? ` / ${escapeHtml(project.version)}` : ''}${project.branch ? ` / ${escapeHtml(project.branch)}` : ''}</summary>
+          <div class="tree-body">
+            ${bucket('配置项名称及具体值', project.configKeys, configLabel)}
+            ${bucket('涉及的数据源/库表/Key', project.dataResources, dataResourceLabel)}
+            ${bucket('涉及的数据库及表', project.tables, tableLabel)}
+            ${bucket('外部接口调用', project.externalApis, externalApiLabel)}
+            ${bucket('AOP 增强', project.aopAdvices, aopAdviceLabel)}
+            ${bucket('引用的 JAR/依赖', project.dependencies, dependencyLabel)}
+            ${bucket('接口入口', project.interfaces, interfaceLabel)}
+            ${bucket('未知/项目内未发现', project.unknowns, value => value, true)}
+            ${(project.interfaces || []).map(renderInterfaceNode).join('')}
+          </div>
+        </details>
+      </div>`;
+    }
+
+    function bindTreeControls() {
+      document.querySelectorAll('[data-tree-action]').forEach(button => {
+        button.addEventListener('click', () => {
+          const open = button.dataset.treeAction === 'expand';
+          document.querySelectorAll('#table details').forEach(detail => {
+            detail.open = open;
+          });
+        });
+      });
+    }
+
+    function renderInterfaceNode(api) {
+      return `<details open>
+        <summary>接口：${escapeHtml(api.method || '')} ${escapeHtml(api.path || '')}${api.handler ? ` / ${escapeHtml(api.handler)}` : ''}</summary>
+        <div class="tree-body">
+          ${bucket('配置项名称及具体值', api.configKeys, configLabel)}
+          ${bucket('涉及的数据源/库表/Key', api.dataResources, dataResourceLabel)}
+          ${bucket('涉及的数据库及表', api.tables, tableLabel)}
+          ${bucket('外部接口调用', api.externalApis, externalApiLabel)}
+          ${bucket('AOP 增强', api.aopAdvices, aopAdviceLabel)}
+          ${bucket('引用的 JAR/依赖', api.dependencies, dependencyLabel)}
+          ${bucket('未知/项目内未发现', api.unknowns, value => value, true)}
+          ${(api.classes || []).map(renderClassNode).join('')}
+        </div>
+      </details>`;
+    }
+
+    function renderClassNode(klass) {
+      return `<details open>
+        <summary>类：${escapeHtml(klass.name || '')}${klass.file ? ` / ${escapeHtml(klass.file)}` : ''}</summary>
+        <div class="tree-body">
+          ${bucket('配置项名称及具体值', klass.configKeys, configLabel)}
+          ${bucket('涉及的数据源/库表/Key', klass.dataResources, dataResourceLabel)}
+          ${bucket('涉及的数据库及表', klass.tables, tableLabel)}
+          ${bucket('外部接口调用', klass.externalApis, externalApiLabel)}
+          ${bucket('AOP 增强', klass.aopAdvices, aopAdviceLabel)}
+          ${bucket('引用的 JAR/依赖', klass.dependencies, dependencyLabel)}
+          ${bucket('下层引用关系', klass.downstream, downstreamLabel)}
+          ${bucket('未知/项目内未发现', klass.unknowns, value => value, true)}
+          ${(klass.methods || []).map(renderMethodNode).join('')}
+        </div>
+      </details>`;
+    }
+
+    function renderMethodNode(method) {
+      return `<details>
+        <summary>方法：${escapeHtml(method.id || '')}${method.startLine ? ` / line ${escapeHtml(method.startLine)}` : ''}</summary>
+        <div class="tree-body">
+          ${bucket('配置项名称及具体值', method.configKeys, configLabel)}
+          ${bucket('涉及的数据源/库表/Key', method.dataResources, dataResourceLabel)}
+          ${bucket('涉及的数据库及表', method.tables, tableLabel)}
+          ${bucket('Mapper SQL', method.mapperStatements, mapperLabel)}
+          ${bucket('外部接口调用', method.externalApis, externalApiLabel)}
+          ${bucket('AOP 增强', method.aopAdvices, aopAdviceLabel)}
+          ${bucket('引用的 JAR/依赖', method.dependencies, dependencyLabel)}
+          ${bucket('下层引用关系', method.downstream, downstreamLabel)}
+          ${bucket('值来源追踪', method.valueRefs, valueRefLabel)}
+          ${bucket('未知/项目内未发现', method.unknowns, value => value, true)}
+        </div>
+      </details>`;
+    }
+
+    function bucket(title, rows, label, unknown = false) {
+      const visible = (rows || []).slice(0, state.limit);
+      const body = visible.length
+        ? visible.map(row => `<li class="${unknown ? 'unknown' : ''}">${escapeHtml(label(row))}</li>`).join('')
+        : `<li class="${unknown ? 'unknown' : ''}">${unknown ? '无' : '项目内未发现'}</li>`;
+      return `<details class="bucket"><summary>${escapeHtml(title)} (${(rows || []).length})</summary><ul>${body}</ul></details>`;
+    }
+
+    function configLabel(item) {
+      return `${item.key || ''} = ${item.value || ''}${item.file ? ` (${item.file})` : ''}`;
+    }
+
+    function dataResourceLabel(item) {
+      return `${item.type || ''}: ${item.name || ''}${item.value ? ` = ${item.value}` : ''}${item.source ? ` (${item.source})` : ''}`;
+    }
+
+    function tableLabel(item) {
+      return `${item.name || ''}${item.sources ? ` (${item.sources.slice(0, 2).join(', ')})` : ''}`;
+    }
+
+    function interfaceLabel(item) {
+      return `${item.method || ''} ${item.path || ''}${item.handler ? ` -> ${item.handler}` : ''}`;
+    }
+
+    function externalApiLabel(item) {
+      return `${item.target || ''}${item.source ? ` / ${item.source}` : ''}${item.fallbackReason ? ` / ${item.fallbackReason}` : ''}${item.file ? ` (${item.file}:${item.line || ''})` : ''}`;
+    }
+
+    function aopAdviceLabel(item) {
+      return `${item.adviceType || ''}: ${item.aspectClass || item.pointcut || ''}${item.targetMethod ? ` -> ${item.targetMethod}` : ''}${item.reason ? ` / ${item.reason}` : ''}${item.file ? ` (${item.file}:${item.line || ''})` : ''}`;
+    }
+
+    function dependencyLabel(item) {
+      return `${item.groupId || ''}:${item.artifactId || ''}:${item.version || ''}`;
+    }
+
+    function mapperLabel(item) {
+      return `${item.operation || ''} ${item.namespace || ''}.${item.statementId || ''}${item.tables?.length ? ` -> ${item.tables.join(', ')}` : ''}`;
+    }
+
+    function downstreamLabel(item) {
+      return `${item.from || ''} -> ${item.to || ''}${item.resolved === false ? ' (未解析到项目内方法)' : ''}${item.line ? ` / line ${item.line}` : ''}`;
+    }
+
+    function valueRefLabel(item) {
+      const value = item.valueKnown ? ` = ${item.value}` : ' = 未知';
+      return `${item.type || ''}${item.subtype ? `/${item.subtype}` : ''}: ${item.name || ''}${value} / ${item.source || ''} / ${item.reason || ''}`;
+    }
+
+    function renderGraph() {
+      const graph = state.system?.graph || { nodes: [], edges: [] };
+      document.getElementById('tableTitle').textContent = `关系总览 (${graph.nodes.length} 节点 / ${graph.edges.length} 边)`;
+      const byType = {};
+      for (const node of graph.nodes || []) byType[node.type] = (byType[node.type] || 0) + 1;
+      document.getElementById('table').innerHTML = `<div class="graph">${
+        Object.entries(byType).map(([type, count]) => `<div class="node"><b>${escapeHtml(type)}</b><small>${count} 个节点</small></div>`).join('')
+      }</div>`;
+    }
+
+    function filteredRows(rows) {
+      if (!state.search) return rows;
+      return rows.filter(row => JSON.stringify(row).toLowerCase().includes(state.search));
+    }
+
+    function columnsFor(tab) {
+      return {
+        endpoints: [{key:'method', label:'方法'}, {key:'path', label:'路径'}, {key:'handler', label:'处理方法'}, {key:'file', label:'文件'}],
+        externalApis: [{key:'target', label:'目标URL/调用方法'}, {key:'source', label:'来源'}, {key:'confidence', label:'置信度'}, {key:'fallbackReason', label:'说明'}, {key:'caller', label:'调用方'}, {key:'file', label:'文件'}],
+        aopAdvices: [{key:'adviceType', label:'类型'}, {key:'aspectClass', label:'切面'}, {key:'pointcut', label:'Pointcut'}, {key:'targetMethod', label:'目标方法'}, {key:'source', label:'来源'}, {key:'reason', label:'说明'}],
+        tables: [{key:'name', label:'表名'}, {key:'sources', label:'来源'}],
+        mapperStatements: [{key:'operation', label:'操作'}, {key:'namespace', label:'Namespace'}, {key:'statementId', label:'ID'}, {key:'tables', label:'表'}],
+        configKeys: [{key:'key', label:'Key'}, {key:'value', label:'Value'}, {key:'file', label:'文件'}],
+        configFiles: [{key:'path', label:'文件'}, {key:'keys', label:'Keys'}, {key:'urls', label:'URLs'}, {key:'jdbcUrls', label:'JDBC'}],
+        databases: [{key:'url', label:'URL'}, {key:'file', label:'文件'}],
+        dependencies: [{key:'groupId', label:'Group'}, {key:'artifactId', label:'Artifact'}, {key:'version', label:'Version'}]
+      }[tab] || [];
+    }
+
+    function tabLabel() {
+      return tabs.find(([id]) => id === state.tab)?.[1] || state.tab;
+    }
+
+    function formatCell(value) {
+      if (Array.isArray(value)) return value.slice(0, 5).map(v => `<span class="pill">${escapeHtml(v)}</span>`).join(' ');
+      if (value == null) return '';
+      return escapeHtml(String(value));
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+  </script>
+</body>
+</html>
